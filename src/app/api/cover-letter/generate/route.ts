@@ -106,11 +106,11 @@ export async function POST(req: Request) {
         `
 
         const models = [
-            'google/gemini-2.0-flash-exp:free',
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'meta-llama/llama-3.1-70b-instruct:free',
-            'liquid/lfm-40b:free',
-            'mistralai/mistral-7b-instruct:free',
+            'meta-llama/llama-3.3-70b-instruct:free',         // Primary: Best "Human-like" Writer. (0.6s). Non-robotic.
+            'arcee-ai/trinity-mini:free',                    // Secondary: Speed King (0.19s). Good backup.
+            'meta-llama/llama-3.1-405b-instruct:free',         // Quality: The "Shakespeare" (405B).
+            'google/gemma-3-27b-it:free',                    // Backup: Safe Google Model
+            'mistralai/devstral-2-2512:free',                // Fallback: Coding Model (Logic focused)
         ]
 
         let content = ''
