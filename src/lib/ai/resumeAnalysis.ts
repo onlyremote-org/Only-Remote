@@ -3,11 +3,11 @@ import { ResumeAnalysisResponse } from './types'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
   const models = [
-    process.env.OPENROUTER_RESUME_MODEL || 'google/gemini-2.0-flash-exp:free',
-    'meta-llama/llama-3.3-70b-instruct:free',
-    'nvidia/llama-3.1-nemotron-70b-instruct:free',
-    'meta-llama/llama-3.1-8b-instruct:free',
-    'mistralai/mistral-7b-instruct:free',
+    process.env.OPENROUTER_RESUME_MODEL || 'arcee-ai/trinity-mini:free', // Primary: Speed King (0.19s).
+    'mistralai/devstral-2-2512:free',                // Secondary: The Genius (0.37s). Mistral Provider.
+    'google/gemma-3-27b-it:free',                    // Circuit Breaker: Google Provider. If Mistral is down, this catches it.
+    'mistralai/mistral-small-24b-instruct-2501:free', // Backup: Mistral Privacy.
+    'meta-llama/llama-3.1-405b-instruct:free',         // Hail Mary: Big Brain (405B).
   ]
 
   let lastError: Error | null = null
