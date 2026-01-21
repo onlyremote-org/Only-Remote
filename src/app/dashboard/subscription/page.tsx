@@ -124,27 +124,23 @@ export default async function SubscriptionPage() {
                                         Active
                                     </button>
                                 ) : (
-                                    <form action={async () => {
-                                        'use server'
-                                        const { createPremiumCheckout, createPortalSession } = await import('@/app/actions/payment')
-                                        if (tier.id === 'pro') {
-                                            await createPremiumCheckout('/dashboard/subscription')
-                                        } else {
-                                            await createPortalSession()
+                                    <a
+                                        href={
+                                            tier.id === 'pro'
+                                                ? `https://gum.co/${process.env.GUMROAD_PRODUCT_ID}?wanted=true&userid=${user.id}`
+                                                : 'https://gumroad.com/library'
                                         }
-                                    }}>
-                                        <button
-                                            type="submit"
-                                            className={classNames(
-                                                tier.id === 'pro'
-                                                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                                                    : 'bg-card text-primary ring-1 ring-inset ring-primary/20 hover:ring-primary/30',
-                                                'block w-full rounded-md px-3 py-2 text-center text-sm font-semibold leading-6 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                                            )}
-                                        >
-                                            {tier.id === 'pro' ? 'Upgrade to Pro' : 'Manage Subscription'}
-                                        </button>
-                                    </form>
+                                        target={tier.id === 'pro' ? '_self' : '_blank'}
+                                        rel="noopener noreferrer"
+                                        className={classNames(
+                                            tier.id === 'pro'
+                                                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                                : 'bg-card text-primary ring-1 ring-inset ring-primary/20 hover:ring-primary/30',
+                                            'block w-full rounded-md px-3 py-2 text-center text-sm font-semibold leading-6 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                                        )}
+                                    >
+                                        {tier.id === 'pro' ? 'Upgrade to Pro' : 'Manage Subscription'}
+                                    </a>
                                 )}
                             </div>
                         </div>

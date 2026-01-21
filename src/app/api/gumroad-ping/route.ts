@@ -1,0 +1,100 @@
+import { NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+
+export async function POST(req: Request) {
+    try {
+        const formData = await req.formData()
+        const seller_id = formData.get('seller_id') as string
+        const email = formData.get('email') as string
+        // Custom params are sent as url_params[key]
+        const userId = formData.get('url_params[userid]') as string
+
+        // 1. Verify Request
+        if (seller_id !== process.env.GUMROAD_SELLER_ID) {
+            console.error('Gumroad Verification Failed: Invalid Seller ID')
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+        }
+
+        // 2. Determine Lifecycle State
+        const isRefunded = formData.get('refunded') === 'true'
+        const isCancelled = formData.get('cancelled') === 'true' || formData.get('resource_name') === 'cancellation'
+
+        // 3. Identify User
+        const supabase = await createClient() // Just for type context
+        let targetUserId = userId
+
+        if (!targetUserId && email) {
+            console.warn('Gumroad Ping: Missing userid param, attempting email lookup (might fail without admin)')
+        }
+
+        const supabaseAdmin = await createSupabaseAdmin()
+
+        if (targetUserId) {
+            let updateData = {}
+
+            if (isRefunded) {
+                console.log(`Processing Refund for user ${targetUserId}`)
+                updateData = {
+                    subscription_tier: 'free',
+                    subscription_status: 'refunded',
+                    is_premium: false,
+                    updated_at: new Date().toISOString()
+                }
+            } else if (isCancelled) {
+                console.log(`Processing Cancellation for user ${targetUserId}`)
+                updateData = {
+                    subscription_tier: 'free',
+                    subscription_status: 'canceled',
+                    is_premium: false,
+                    updated_at: new Date().toISOString()
+                }
+            } else {
+                // Active Sale / Recurring Charge
+                console.log(`Processing Active Sale for user ${targetUserId}`)
+                updateData = {
+                    subscription_tier: 'pro',
+                    subscription_status: 'active',
+                    is_premium: true,
+                    updated_at: new Date().toISOString()
+                }
+            }
+
+            const { error } = await supabaseAdmin
+                .from('profiles')
+                .update(updateData)
+                .eq('id', targetUserId)
+
+            if (error) {
+                console.error('Database Update Failed:', error)
+                return NextResponse.json({ error: 'Database update failed' }, { status: 500 })
+            }
+
+            console.log(`Success: Updated user ${targetUserId} status via Gumroad`)
+        } else if (email) {
+            console.error('Gumroad Ping Failed: No userid provided and cannot lookup by email without auth access.')
+            return NextResponse.json({ message: 'User not found, but received' }, { status: 200 })
+        }
+
+        return NextResponse.json({ success: true })
+    } catch (error) {
+        console.error('Gumroad Webhook Error:', error)
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+    }
+}
+
+async function createSupabaseAdmin() {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
+
+    if (!supabaseServiceKey) {
+        throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY for webhook')
+    }
+
+    return createSupabaseClient(supabaseUrl, supabaseServiceKey, {
+        auth: {
+            autoRefreshToken: false,
+            persistSession: false
+        }
+    })
+}

@@ -58,8 +58,7 @@ export async function completeOnboarding(_prevState: any, formData: FormData) {
     revalidatePath('/jobs')
 
     if (plan === 'pro') {
-        const { createPremiumCheckout } = await import('@/app/actions/payment')
-        await createPremiumCheckout('/jobs') // Redirect back to jobs after payment
+        redirect(`https://gum.co/${process.env.GUMROAD_PRODUCT_ID}?wanted=true&userid=${user.id}`)
     }
 
     redirect('/jobs')

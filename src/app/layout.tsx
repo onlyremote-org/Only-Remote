@@ -15,6 +15,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import Script from "next/script";
 
 export default function RootLayout({
   children,
@@ -35,6 +36,8 @@ export default function RootLayout({
           <Footer />
           <Analytics />
           <SpeedInsights />
+          {/* Gumroad Overlay Script */}
+          <Script src="https://gumroad.com/js/gumroad.js" strategy="lazyOnload" />
         </ThemeProvider>
       </body>
     </html>
