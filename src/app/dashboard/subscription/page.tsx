@@ -117,16 +117,19 @@ export default async function SubscriptionPage() {
                                         {tier.id === 'pro' ? (
                                             <div className="space-y-3">
                                                 <a
-                                                    href="https://gumroad.com/library"
+                                                    href={profile?.gumroad_subscription_id
+                                                        ? `https://gumroad.com/subscriptions/${profile.gumroad_subscription_id}/manage`
+                                                        : "https://gumroad.com/library"
+                                                    }
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
                                                 >
-                                                    Manage Billing (Gumroad)
+                                                    Manage Subscription
                                                 </a>
                                                 <div className="text-xs text-muted-foreground text-center px-1 space-y-1">
-                                                    <p><strong>Guest User?</strong> Check your email receipt from Gumroad for a direct link.</p>
-                                                    <p>Or click above, enter your email, and use "Forgot Password" to access your account.</p>
+                                                    <p><strong>Guest User?</strong> Using the button above usually works directly.</p>
+                                                    <p>If not, check your email receipt or <strong>Sign Up</strong> with the same email to claim it.</p>
                                                 </div>
                                             </div>
                                         ) : (
