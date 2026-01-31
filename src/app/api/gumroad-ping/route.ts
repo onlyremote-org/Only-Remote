@@ -57,6 +57,7 @@ export async function POST(req: Request) {
             }
         }
 
+
         if (targetUserId) {
             let updateData = {}
 
@@ -79,11 +80,13 @@ export async function POST(req: Request) {
             } else {
                 // Active Sale / Recurring Charge
                 console.log(`Processing Active Sale for user ${targetUserId}`)
+                const subscriptionId = formData.get('subscription_id') as string
                 updateData = {
                     subscription_tier: 'pro',
                     subscription_status: 'active',
                     is_premium: true,
-                    updated_at: new Date().toISOString()
+                    updated_at: new Date().toISOString(),
+                    gumroad_subscription_id: subscriptionId
                 }
             }
 

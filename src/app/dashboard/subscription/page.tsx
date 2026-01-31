@@ -35,6 +35,9 @@ function classNames(...classes: string[]) {
     return classes.filter(Boolean).join(' ')
 }
 
+
+import { CancelSubscriptionButton } from './cancel-button'
+
 export default async function SubscriptionPage() {
     const supabase = await createClient()
     const {
@@ -52,12 +55,6 @@ export default async function SubscriptionPage() {
         .single()
 
     const isPro = profile?.is_premium === true
-
-    // Import actions dynamically or just assume they are available since we are in RSC
-    // We need to import them at the top really, but let's assume I add imports later? 
-    // Wait, replace_file_content doesn't let me add imports easily if I'm targeting this block.
-    // I should probably do a multi-replace or just one big replace.
-    // Let's do a replace of the logical block first.
 
     return (
         <div className="max-w-4xl mx-auto py-8">
@@ -116,19 +113,38 @@ export default async function SubscriptionPage() {
                             </div>
                             <div className="mt-8">
                                 {isCurrent ? (
-                                    <button
-                                        type="button"
-                                        disabled
-                                        className="block w-full rounded-md bg-muted px-3 py-2 text-center text-sm font-semibold text-muted-foreground shadow-sm cursor-not-allowed"
-                                    >
-                                        Active
-                                    </button>
+                                    <>
+                                        {tier.id === 'pro' ? (
+                                            <div className="space-y-3">
+                                                <a
+                                                    href="https://gumroad.com/library"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
+                                                >
+                                                    Manage Billing (Gumroad)
+                                                </a>
+
+                                                {profile?.gumroad_subscription_id && (
+                                                    <CancelSubscriptionButton />
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled
+                                                className="block w-full rounded-md bg-muted px-3 py-2 text-center text-sm font-semibold text-muted-foreground shadow-sm cursor-not-allowed"
+                                            >
+                                                Active
+                                            </button>
+                                        )}
+                                    </>
                                 ) : (
                                     <a
                                         href={
                                             tier.id === 'pro'
                                                 ? `https://gum.co/${process.env.GUMROAD_PRODUCT_ID}?wanted=true&userid=${user.id}`
-                                                : 'https://gumroad.com/library'
+                                                : '#'
                                         }
                                         target={tier.id === 'pro' ? '_self' : '_blank'}
                                         rel="noopener noreferrer"
@@ -139,7 +155,7 @@ export default async function SubscriptionPage() {
                                             'block w-full rounded-md px-3 py-2 text-center text-sm font-semibold leading-6 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                                         )}
                                     >
-                                        {tier.id === 'pro' ? 'Upgrade to Pro' : 'Manage Subscription'}
+                                        {tier.id === 'pro' ? 'Upgrade to Pro' : 'Free Forever'}
                                     </a>
                                 )}
                             </div>
