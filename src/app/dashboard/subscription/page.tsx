@@ -36,7 +36,7 @@ function classNames(...classes: string[]) {
 }
 
 
-import { CancelSubscriptionButton } from './cancel-button'
+
 
 export default async function SubscriptionPage() {
     const supabase = await createClient()
@@ -124,10 +124,6 @@ export default async function SubscriptionPage() {
                                                 >
                                                     Manage Billing (Gumroad)
                                                 </a>
-
-                                                {profile?.gumroad_subscription_id && (
-                                                    <CancelSubscriptionButton />
-                                                )}
                                             </div>
                                         ) : (
                                             <button
