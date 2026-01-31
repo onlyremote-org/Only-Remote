@@ -353,7 +353,7 @@ export default function OnboardingPage() {
                                         <h3 className="font-semibold text-foreground">Free</h3>
                                         <p className="text-2xl font-bold text-foreground mt-2">$0<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
                                         <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Limited job views</li>
+                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Access to all jobs</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Basic profile</li>
                                         </ul>
                                     </div>
@@ -371,12 +371,18 @@ export default function OnboardingPage() {
                                         </div>
                                         <p className="text-2xl font-bold text-foreground mt-2">$5.99<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
                                         <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Unlimited job views</li>
+                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Access to all jobs</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> AI Resume Scanner</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Priority support</li>
                                         </ul>
                                     </div>
                                 </div>
+
+                                {selectedPlan === 'pro' && (
+                                    <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 text-sm text-blue-200 text-center">
+                                        <span className="font-semibold">Note:</span> When subscribing via Gumroad, please use the <strong>same email address</strong> you used for OnlyRemote.
+                                    </div>
+                                )}
 
                                 {state?.error && (
                                     <div className="text-red-500 text-sm text-center bg-red-500/10 p-2 rounded border border-red-500/20">

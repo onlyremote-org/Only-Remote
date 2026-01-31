@@ -124,6 +124,10 @@ export default async function SubscriptionPage() {
                                                 >
                                                     Manage Billing (Gumroad)
                                                 </a>
+                                                <div className="text-xs text-muted-foreground text-center px-1 space-y-1">
+                                                    <p><strong>Guest User?</strong> Check your email receipt from Gumroad for a direct link.</p>
+                                                    <p>Or click above, enter your email, and use "Forgot Password" to access your account.</p>
+                                                </div>
                                             </div>
                                         ) : (
                                             <button
@@ -153,6 +157,11 @@ export default async function SubscriptionPage() {
                                     >
                                         {tier.id === 'pro' ? 'Upgrade to Pro' : 'Free Forever'}
                                     </a>
+                                )}
+                                {!isCurrent && tier.id === 'pro' && (
+                                    <p className="mt-2 text-xs text-center text-muted-foreground">
+                                        Note: Use the same email as your account for payment.
+                                    </p>
                                 )}
                             </div>
                         </div>

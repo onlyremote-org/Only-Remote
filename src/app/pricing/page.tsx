@@ -92,6 +92,11 @@ export default function PricingPage() {
                             >
                                 {tier.name === 'Free' ? 'Get started' : 'Subscribe'}
                             </Link>
+                            {tier.name === 'Pro' && (
+                                <p className="mt-2 text-xs text-center text-muted-foreground">
+                                    Please use the same email as your account for payment.
+                                </p>
+                            )}
                             <ul role="list" className="mt-8 space-y-3 text-sm leading-6 text-muted-foreground">
                                 {tier.features.map((feature) => (
                                     <li key={feature} className="flex gap-x-3">
