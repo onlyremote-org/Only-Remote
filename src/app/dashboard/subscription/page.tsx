@@ -122,12 +122,8 @@ export default async function SubscriptionPage() {
                                                     rel="noopener noreferrer"
                                                     className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
                                                 >
-                                                    Manage Billing (Gumroad)
+                                                    Manage / Cancel Subscription (Gumroad)
                                                 </a>
-
-                                                {profile?.gumroad_subscription_id && (
-                                                    <CancelSubscriptionButton />
-                                                )}
                                             </div>
                                         ) : (
                                             <button
