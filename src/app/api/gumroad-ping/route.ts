@@ -2,6 +2,23 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
+
+async function createSupabaseAdmin() {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
+
+    if (!supabaseServiceKey) {
+        throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY for webhook')
+    }
+
+    return createSupabaseClient(supabaseUrl, supabaseServiceKey, {
+        auth: {
+            autoRefreshToken: false,
+            persistSession: false
+        }
+    })
+}
+
 export async function POST(req: Request) {
     try {
         const formData = await req.formData()
@@ -21,14 +38,24 @@ export async function POST(req: Request) {
         const isCancelled = formData.get('cancelled') === 'true' || formData.get('resource_name') === 'cancellation'
 
         // 3. Identify User
-        const supabase = await createClient() // Just for type context
+        const supabaseAdmin = await createSupabaseAdmin()
         let targetUserId = userId
 
         if (!targetUserId && email) {
-            console.warn('Gumroad Ping: Missing userid param, attempting email lookup (might fail without admin)')
-        }
+            console.log(`Gumroad Ping: Missing userid param, attempting email lookup for ${email}`)
+            const { data: user } = await supabaseAdmin
+                .from('profiles')
+                .select('id')
+                .eq('email', email)
+                .single()
 
-        const supabaseAdmin = await createSupabaseAdmin()
+            if (user) {
+                targetUserId = user.id
+                console.log(`Gumroad Ping: Found user ${targetUserId} by email`)
+            } else {
+                console.warn(`Gumroad Ping: Could not find user by email ${email}`)
+            }
+        }
 
         if (targetUserId) {
             let updateData = {}
@@ -81,20 +108,4 @@ export async function POST(req: Request) {
         console.error('Gumroad Webhook Error:', error)
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
     }
-}
-
-async function createSupabaseAdmin() {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
-
-    if (!supabaseServiceKey) {
-        throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY for webhook')
-    }
-
-    return createSupabaseClient(supabaseUrl, supabaseServiceKey, {
-        auth: {
-            autoRefreshToken: false,
-            persistSession: false
-        }
-    })
 }
