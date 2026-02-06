@@ -24,6 +24,8 @@ export async function login(_prevState: any, formData: FormData) {
     redirect('/')
 }
 
+// ... existing login ...
+
 export async function signup(_prevState: any, formData: FormData) {
     const supabase = await createClient()
 
@@ -44,7 +46,7 @@ export async function signup(_prevState: any, formData: FormData) {
                 data: {
                     full_name: fullName,
                 },
-                emailRedirectTo: `${getURL()}auth/callback?next=/onboarding`,
+                // Removing emailRedirectTo triggers Supabase to send an OTP code instead of a Magic Link
             },
         })
 
@@ -54,7 +56,7 @@ export async function signup(_prevState: any, formData: FormData) {
             // Handle specific 504/Timeout errors from Supabase
             if (error.status === 504 || error.name === 'AuthRetryableFetchError') {
                 return {
-                    error: 'Connection timed out. Please check your email inbox (and spam) - the confirmation link may have been sent despite this error.',
+                    error: 'Connection timed out. Please check your email inbox (and spam) - the code may have been sent despite this error.',
                     message: ''
                 }
             }
@@ -71,7 +73,7 @@ export async function signup(_prevState: any, formData: FormData) {
         // Handle generic timeout in catch block
         if (err?.status === 504 || err?.name === 'AuthRetryableFetchError') {
             return {
-                error: 'Connection timed out. Please check your email inbox (and spam) - the confirmation link may have been sent despite this error.',
+                error: 'Connection timed out. Please check your email inbox (and spam) - the code may have been sent despite this error.',
                 message: ''
             }
         }
@@ -80,8 +82,51 @@ export async function signup(_prevState: any, formData: FormData) {
     }
 
     revalidatePath('/', 'layout')
-    // Redirect to verify-email page
-    redirect('/verify-email')
+    // Redirect to verify-email page with email param so we know who to verify
+    redirect(`/verify-email?email=${encodeURIComponent(email)}`)
+}
+
+export async function verifyOtp(_prevState: any, formData: FormData) {
+    const supabase = await createClient()
+    const email = formData.get('email') as string
+    const token = formData.get('code') as string
+
+    if (!email || !token) {
+        return { error: 'Please enter the verification code.' }
+    }
+
+    try {
+        const { error } = await supabase.auth.verifyOtp({
+            email,
+            token,
+            type: 'signup',
+        })
+
+        if (error) {
+            return { error: error.message }
+        }
+    } catch (error) {
+        return { error: 'Failed to verify code' }
+    }
+
+    revalidatePath('/', 'layout')
+    redirect('/onboarding')
+}
+
+export async function resendOtp(email: string) {
+    const supabase = await createClient()
+
+    try {
+        const { error } = await supabase.auth.resend({
+            type: 'signup',
+            email,
+        })
+
+        if (error) return { error: error.message }
+        return { success: true, message: 'Code resent successfully' }
+    } catch (error) {
+        return { error: 'Failed to resend code' }
+    }
 }
 
 export async function forgotPassword(_prevState: any, formData: FormData) {
