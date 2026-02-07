@@ -1,0 +1,63 @@
+
+name: Weekly Job Drops
+
+on:
+  schedule:
+    # 1. Fetch & Cache: Monday at 08:55 UTC
+    - cron: '55 8 * * 1'
+    # 2. Send to Pro: Monday at 09:00 UTC
+    - cron: '0 9 * * 1'
+    # 3. Send to Free: Wednesday at 09:00 UTC
+    - cron: '0 9 * * 3'
+    # 4. Keep Supabase Alive: Daily at 00:00 UTC
+    - cron: '0 0 * * *'
+  workflow_dispatch: # Allow manual trigger for testing
+
+jobs:
+  cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Cron Logic
+        run: |
+          # Get current day of week (1=Mon, 3=Wed) and hour/minute to decide which route to hit
+          # OR just hit them all conditionally based on time? 
+          # GitHub Actions logic is a bit rigid. 
+          # Let's use simple if statements based on the cron schedule trigger?
+          # Actually, it's easier to just have separate jobs or steps if possible, 
+          # but schedule triggers the WHOLE workflow.
+          
+          # We can use the current time to dispatch.
+          
+          DOW=$(date +%u)
+          HOUR=$(date +%H)
+          MINUTE=$(date +%M)
+          
+          echo "Current Time: DoW=$DOW, Hour=$HOUR, Minute=$MINUTE"
+
+          # 1. FETCH (Monday 08:55)
+          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 08 ] && [ "$MINUTE" -ge 50 ]; then
+             echo "Triggering Fetch..."
+             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/fetch \
+             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          fi
+
+          # 2. SEND PRO (Monday 09:00)
+          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
+             echo "Triggering Send Pro..."
+             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/send-pro \
+             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          fi
+
+          # 3. SEND FREE (Wednesday 09:00)
+          if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
+             echo "Triggering Send Free..."
+             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/send-free \
+             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          fi
+          
+          # 4. DAILY PING (Supabase Keepalive - Any day at 00:00)
+          if [ "$HOUR" -eq 00 ]; then
+             echo "Triggering Daily Ping (Fetch light)..."
+             # Just hitting fetch with no-op or just the home page to wake Vercel/Supabase
+             curl -I https://onlyremote.org
+          fi
