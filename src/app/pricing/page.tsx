@@ -24,6 +24,7 @@ const tiers = [
         description: 'Unlock the full power of AI for your job search.',
         features: [
             'Everything in Free',
+            'Weekly Job Drops (48h Early Access)',
             'Unlimited AI Resume Scans',
             'Unlimited AI Cover Letters',
             'AI Job Matching Scores',

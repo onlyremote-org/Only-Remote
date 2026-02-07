@@ -16,6 +16,7 @@ export async function completeOnboarding(_prevState: any, formData: FormData) {
 
     const preferences = JSON.parse(formData.get('preferences') as string || '[]')
     const plan = formData.get('plan') as string
+    const emailNotifications = formData.get('email_notifications') === 'true'
 
     const { error } = await supabase
         .from('profiles')
@@ -24,6 +25,7 @@ export async function completeOnboarding(_prevState: any, formData: FormData) {
             job_preferences: preferences,
             subscription_tier: plan,
             subscription_status: plan === 'pro' ? 'trialing' : 'active',
+            email_notifications: emailNotifications,
             onboarding_completed: true,
             updated_at: new Date().toISOString(),
         })

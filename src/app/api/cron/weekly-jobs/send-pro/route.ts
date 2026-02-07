@@ -31,18 +31,17 @@ export async function POST(req: Request) {
             return NextResponse.json({ message: 'No recent jobs found to send.' });
         }
 
-        // 3. Fetch Pro Users
+        // 3. Fetch Pro Users (who have opted IN)
         const { data: users, error: usersError } = await supabase
             .from('profiles')
             .select('id, email, first_name, job_preferences')
-            .eq('subscription_tier', 'pro'); // TODO: Ensure your DB has this column/value. If not, adjust query.
+            .eq('subscription_tier', 'pro')
+            .eq('email_notifications', true); // Only send to opted-in users
 
         if (usersError || !users) {
             console.error('[Cron Pro] Error fetching users:', usersError);
             return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
         }
-
-        console.log(`[Cron Pro] Sending to ${users.length} Pro users. Pool Size: ${recentJobs.length} jobs.`);
 
         // 4. Batch Send (Simple loop for now, Brevo API handles rate limits mostly, but we should be serial)
         let sentCount = 0;

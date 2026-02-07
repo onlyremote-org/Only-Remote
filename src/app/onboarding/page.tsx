@@ -30,6 +30,7 @@ export default function OnboardingPage() {
     const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro'>('pro')
     const [resumeFile, setResumeFile] = useState<File | null>(null)
     const [scanError, setScanError] = useState<string>('')
+    const [emailNotifications, setEmailNotifications] = useState(true)
 
     // Form state for final submission
     const [state, formAction, isPending] = useActionState(completeOnboarding, { error: '' })
@@ -142,6 +143,7 @@ export default function OnboardingPage() {
                         {/* Hidden inputs for multi-step data */}
                         <input type="hidden" name="preferences" value={JSON.stringify(selectedPreferences)} />
                         <input type="hidden" name="plan" value={selectedPlan} />
+                        <input type="hidden" name="email_notifications" value={String(emailNotifications)} />
 
                         {step === 1 && (
                             <div className="space-y-6">
@@ -203,6 +205,41 @@ export default function OnboardingPage() {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Email Preferences */}
+                                <div className="pt-4 border-t border-white/10">
+                                    <label className="flex items-start space-x-3 cursor-pointer group">
+                                        <div className="flex items-center h-5">
+                                            <input
+                                                type="checkbox"
+                                                checked={emailNotifications}
+                                                onChange={(e) => setEmailNotifications(e.target.checked)}
+                                                className="h-4 w-4 rounded border-white/20 bg-white/5 text-primary focus:ring-primary focus:ring-offset-background"
+                                            />
+                                        </div>
+                                        <div className="flex-1">
+                                            <p className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                                                Receive "Weekly Job Drops"
+                                            </p>
+                                            <p className="text-xs text-muted-foreground mt-1">
+                                                We'll send you the top 10 new jobs matching your preferences every Wednesday.
+                                            </p>
+                                        </div>
+                                    </label>
+
+                                    {/* Pro Upsell for Email */}
+                                    {emailNotifications && (
+                                        <div className="mt-3 ml-7 bg-blue-500/10 border border-blue-500/20 rounded-md p-3 text-xs">
+                                            <p className="text-blue-200">
+                                                <span className="font-bold">⚡ Pro Tip:</span> Pro members get these emails on <span className="text-white font-semibold">Monday (48h early access)</span>.
+                                                <button type="button" onClick={() => setStep(3)} className="ml-1 underline hover:text-white transition-colors">
+                                                    Upgrade at the end
+                                                </button>
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+
                                 <button
                                     type="button"
                                     onClick={() => setStep(2)}

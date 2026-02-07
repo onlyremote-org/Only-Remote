@@ -31,11 +31,12 @@ export async function POST(req: Request) {
             return NextResponse.json({ message: 'No recent jobs found to send.' });
         }
 
-        // 3. Fetch Free Users
+        // 3. Fetch Free Users (who have opted IN)
         const { data: users, error: usersError } = await supabase
             .from('profiles')
             .select('id, email, first_name, job_preferences')
-            .eq('subscription_tier', 'free');
+            .eq('subscription_tier', 'free')
+            .eq('email_notifications', true); // Only send to opted-in users
 
         if (usersError || !users) {
             console.error('[Cron Free] Error fetching users:', usersError);

@@ -14,11 +14,12 @@ export default async function PreferencesPage() {
 
     const { data: profile } = await supabase
         .from('profiles')
-        .select('job_preferences')
+        .select('job_preferences, email_notifications')
         .eq('id', user.id)
         .single()
 
     const currentPreferences = profile?.job_preferences || []
+    const emailNotifications = profile?.email_notifications ?? true // Default to true if null
 
     return (
         <div className="max-w-4xl mx-auto">
@@ -27,7 +28,10 @@ export default async function PreferencesPage() {
                 <p className="text-muted-foreground mt-1">Customize the types of jobs you want to see.</p>
             </div>
 
-            <PreferencesForm initialPreferences={currentPreferences} />
+            <PreferencesForm
+                initialPreferences={currentPreferences}
+                initialEmailNotifications={emailNotifications}
+            />
         </div>
     )
 }

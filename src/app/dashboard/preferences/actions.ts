@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 
-export async function updatePreferences(preferences: string[]) {
+export async function updatePreferences(preferences: string[], emailNotifications: boolean) {
     const supabase = await createClient()
     const {
         data: { user },
@@ -17,6 +17,7 @@ export async function updatePreferences(preferences: string[]) {
         .from('profiles')
         .update({
             job_preferences: preferences,
+            email_notifications: emailNotifications,
             updated_at: new Date().toISOString(),
         })
         .eq('id', user.id)
