@@ -99,7 +99,8 @@ body {
   }
 
   to {
-    width: 100%;
+    width: 16ch;
+    /* Matches 'The First Filter' length */
     border-right-color: transparent;
   }
 }

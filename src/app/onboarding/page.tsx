@@ -267,7 +267,7 @@ export default function OnboardingPage() {
                                         <div className="relative z-10">
                                             <h3 className="text-purple-400 font-bold text-lg mb-2 flex items-center gap-2">
                                                 <span className="text-xl">🤖</span>
-                                                <span className="overflow-hidden whitespace-nowrap border-r-2 border-purple-400 animate-typewriter w-0">
+                                                <span className="overflow-hidden whitespace-nowrap border-r-2 border-purple-400 animate-typewriter font-mono inline-block">
                                                     The First Filter
                                                 </span>
                                             </h3>
@@ -523,6 +523,7 @@ export default function OnboardingPage() {
                                         </div>
                                         <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Access to all jobs</li>
+                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Weekly Job Drops (48h Early Access)</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Unlimited Resume Scanner</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Unlimited Cover Letter Generation</li>
                                             <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Resume Score Matching for Jobs</li>

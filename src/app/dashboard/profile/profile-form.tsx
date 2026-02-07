@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { User, Globe, Mail, Lock, Loader2, Eye, EyeOff, X } from 'lucide-react'
-import { updateProfile, updatePassword } from './actions'
+import { User, Globe, Mail, Lock, Loader2, Eye, EyeOff, X, Trash2, AlertTriangle } from 'lucide-react'
+import { updateProfile, updatePassword, deleteAccount } from './actions'
 
 interface ProfileFormProps {
     user: {
@@ -25,6 +25,22 @@ export default function ProfileForm({ user, profile }: ProfileFormProps) {
     // Password state
     const [showPassword, setShowPassword] = useState(false)
     const [passwordError, setPasswordError] = useState('')
+
+    // Delete Account State
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+    const [deleteReason, setDeleteReason] = useState('')
+    const [deleteFeedback, setDeleteFeedback] = useState('')
+    const [isDeleting, setIsDeleting] = useState(false)
+
+    const handleDeleteAccount = async (formData: FormData) => {
+        setIsDeleting(true)
+        const res = await deleteAccount(formData)
+        if (res?.error) {
+            setMessage({ type: 'error', text: res.error })
+            setIsDeleting(false)
+            setIsDeleteModalOpen(false)
+        }
+    }
 
     const handleProfileUpdate = async (formData: FormData) => {
         setIsSaving(true)
@@ -169,13 +185,35 @@ export default function ProfileForm({ user, profile }: ProfileFormProps) {
                 </div>
             )}
 
+            {/* Delete Account Section */}
+            {!isEditing && (
+                <div className="bg-red-500/5 px-6 py-4 border-t border-red-500/10 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mt-8 rounded-b-xl">
+                    <div className="max-w-lg">
+                        <h4 className="text-red-400 font-medium flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4" />
+                            Danger Zone
+                        </h4>
+                        <p className="text-xs text-red-400/70 mt-1">
+                            Once you delete your account, there is no going back. Please be certain.
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setIsDeleteModalOpen(true)}
+                        className="w-full sm:w-auto text-sm font-medium text-red-400 hover:text-red-300 flex items-center justify-center gap-2 transition-colors px-4 py-2 rounded-lg hover:bg-red-500/10 border border-red-500/20 whitespace-nowrap"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                        Delete Account
+                    </button>
+                </div>
+            )}
+
             {/* Change Password Modal */}
             {isChangePasswordOpen && (
-                <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
                     <div className="bg-card border border-white/10 rounded-xl shadow-2xl w-full max-w-md p-6 relative">
                         <button
                             onClick={() => setIsChangePasswordOpen(false)}
-                            className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
+                            className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-colors"
                         >
                             <X className="h-5 w-5" />
                         </button>
@@ -235,6 +273,103 @@ export default function ProfileForm({ user, profile }: ProfileFormProps) {
                                 >
                                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                                     Update Password
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Account Modal */}
+            {isDeleteModalOpen && (
+                <div className="fixed inset-0 bg-background/95 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
+                    <div className="bg-card border border-red-500/20 rounded-xl shadow-2xl w-full max-w-lg p-6 relative">
+                        <button
+                            onClick={() => setIsDeleteModalOpen(false)}
+                            className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-colors"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
+
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="p-3 bg-red-500/10 rounded-full text-red-500">
+                                <AlertTriangle className="h-6 w-6" />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-bold text-foreground">Delete Account</h3>
+                                <p className="text-sm text-muted-foreground">We're sorry to see you go.</p>
+                            </div>
+                        </div>
+
+                        <form action={handleDeleteAccount} className="space-y-6">
+                            <div className="space-y-4">
+                                <label className="block text-sm font-medium text-foreground">
+                                    Why are you leaving? <span className="text-red-400">*</span>
+                                </label>
+                                <div className="space-y-2">
+                                    {[
+                                        "Found a job! 🎉",
+                                        "Too expensive",
+                                        "Technical issues",
+                                        "Don't like the website",
+                                        "Other"
+                                    ].map((reason) => (
+                                        <label key={reason} className="flex items-center gap-3 p-3 rounded-lg border border-white/5 bg-white/5 hover:bg-white/10 cursor-pointer transition-colors">
+                                            <input
+                                                type="radio"
+                                                name="reason"
+                                                value={reason}
+                                                checked={deleteReason === reason}
+                                                onChange={(e) => setDeleteReason(e.target.value)}
+                                                className="w-4 h-4 text-primary border-white/20 focus:ring-primary bg-transparent"
+                                                required
+                                            />
+                                            <span className="text-sm text-foreground">{reason}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="block text-sm font-medium text-foreground">
+                                    {deleteReason === "Other"
+                                        ? <>Please explain further <span className="text-red-400">*</span></>
+                                        : "Start typing feedback to improve our pipeline..."
+                                    }
+                                </label>
+                                <textarea
+                                    name="feedback"
+                                    value={deleteFeedback}
+                                    onChange={(e) => setDeleteFeedback(e.target.value)}
+                                    className="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 h-24 resize-none"
+                                    placeholder={deleteReason === "Other" ? "Tell us what happened..." : "Any feedback is appreciated..."}
+                                    required={deleteReason === "Other"}
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsDeleteModalOpen(false)}
+                                    className="px-4 py-2 text-sm font-medium text-foreground bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isDeleting || !deleteReason}
+                                    className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                >
+                                    {isDeleting ? (
+                                        <>
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                            Deleting...
+                                        </>
+                                    ) : (
+                                        <>
+                                            Confirm Delete
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         </form>
