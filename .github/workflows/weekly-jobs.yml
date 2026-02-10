@@ -1,63 +1,88 @@
-
 name: Weekly Job Drops
 
 on:
   schedule:
-    # 1. Fetch & Cache: Monday at 08:55 UTC
-    - cron: '55 8 * * 1'
+    # 1. Fetch & Cache: Monday at 08:50 UTC (Moved earlier to give buffer)
+    - cron: '50 8 * * 1'
     # 2. Send to Pro: Monday at 09:00 UTC
     - cron: '0 9 * * 1'
     # 3. Send to Free: Wednesday at 09:00 UTC
     - cron: '0 9 * * 3'
     # 4. Keep Supabase Alive: Daily at 00:00 UTC
     - cron: '0 0 * * *'
-  workflow_dispatch: # Allow manual trigger for testing
+  workflow_dispatch:
+    inputs:
+        action_type:
+            description: 'Action to run (fetch, send-pro, send-free, ping)'
+            required: true
+            default: 'fetch'
+            type: choice
+            options:
+            - fetch
+            - send-pro
+            - send-free
+            - ping
 
 jobs:
-  cron:
+  weekly_drops:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Cron Logic
+      - name: Calculate Route
+        id: route
         run: |
-          # Get current day of week (1=Mon, 3=Wed) and hour/minute to decide which route to hit
-          # OR just hit them all conditionally based on time? 
-          # GitHub Actions logic is a bit rigid. 
-          # Let's use simple if statements based on the cron schedule trigger?
-          # Actually, it's easier to just have separate jobs or steps if possible, 
-          # but schedule triggers the WHOLE workflow.
+          # Use github.event_name to detect manual vs schedule
+          EVENT="${{ github.event_name }}"
+          MANUAL_ACTION="${{ inputs.action_type }}"
           
-          # We can use the current time to dispatch.
-          
+          # Get timestamp info
           DOW=$(date +%u)
           HOUR=$(date +%H)
           MINUTE=$(date +%M)
           
           echo "Current Time: DoW=$DOW, Hour=$HOUR, Minute=$MINUTE"
 
-          # 1. FETCH (Monday 08:55)
-          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 08 ] && [ "$MINUTE" -ge 50 ]; then
-             echo "Triggering Fetch..."
-             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/fetch \
-             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-          fi
+          TARGET_URL=""
 
-          # 2. SEND PRO (Monday 09:00)
-          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
-             echo "Triggering Send Pro..."
-             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/send-pro \
-             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-          fi
-
-          # 3. SEND FREE (Wednesday 09:00)
-          if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
-             echo "Triggering Send Free..."
-             curl -X POST https://onlyremote.org/api/cron/weekly-jobs/send-free \
-             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-          fi
+          # LOGIC:
+          # We use a wider window (e.g., +/- 5 mins) or specific blocks to map cron to action.
           
-          # 4. DAILY PING (Supabase Keepalive - Any day at 00:00)
-          if [ "$HOUR" -eq 00 ]; then
-             echo "Triggering Daily Ping (Fetch light)..."
-             # Just hitting fetch with no-op or just the home page to wake Vercel/Supabase
-             curl -I https://onlyremote.org
+          # MANUAL OVERRIDE
+          if [ "$EVENT" == "workflow_dispatch" ]; then
+             echo "Manual trigger detected: $MANUAL_ACTION"
+             if [ "$MANUAL_ACTION" == "fetch" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/fetch"; fi
+             if [ "$MANUAL_ACTION" == "send-pro" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-pro"; fi
+             if [ "$MANUAL_ACTION" == "send-free" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-free"; fi
+             if [ "$MANUAL_ACTION" == "ping" ]; then TARGET_URL="https://onlyremote.org"; fi
+          else
+             # CRON SCHEDULE LOGIC (Robust against delays up to 59 mins, though we expect <10)
+             
+             # 1. FETCH (Mon 08:50) -> If Mon AND Hour=08 (regardless of minute, since only one run in 8am hour)
+             if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 08 ]; then
+                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/fetch"
+             fi
+
+             # 2. SEND PRO (Mon 09:00) -> If Mon AND Hour=09
+             if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
+                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-pro"
+             fi
+
+             # 3. SEND FREE (Wed 09:00) -> If Wed AND Hour=09
+             if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
+                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-free"
+             fi
+
+             # 4. DAILY PING (Any Day 00:00) -> If Hour=00
+             if [ "$HOUR" -eq 00 ]; then
+                 # Curl HEAD request just to wake up
+                 curl -I https://onlyremote.org
+                 exit 0
+             fi
+          fi
+
+          if [ -z "$TARGET_URL" ]; then
+             echo "No matching action for this time/trigger."
+          else
+             echo "Triggering: $TARGET_URL"
+             curl -X POST "$TARGET_URL" \
+             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
           fi
