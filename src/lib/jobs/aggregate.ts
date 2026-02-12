@@ -9,9 +9,10 @@ import { fetchRemoteInternJobs } from './remote-intern'
 import { fetchActiveInternJobs } from './active-intern'
 import { fetchSponsorshipJobs } from './sponsorship-all'
 import { fetchYCJobs } from './ycombinator'
+import { fetchInternalJobs } from './internal-db'
 
 export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: string[] }): Promise<{ jobs: Job[], total: number }> {
-    const sources = params.sources || ['remotive', 'remoteok', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'ycombinator']
+    const sources = params.sources || ['remotive', 'remoteok', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'ycombinator', 'internal']
 
     const promises: Promise<Job[]>[] = []
     if (params.q) {
@@ -38,6 +39,7 @@ export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: 
     // Always fetch H1B if not explicitly excluded, or if specifically requested
     // For now, we'll just add it to the mix
     promises.push(fetchH1BJobs(params))
+    if (sources.includes('internal')) promises.push(fetchInternalJobs(params))
 
     const results = await Promise.allSettled(promises)
 

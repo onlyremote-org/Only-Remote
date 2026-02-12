@@ -1,0 +1,19 @@
+name: "Cron: Ingest Remote Jobs API (Weekly)"
+
+on:
+  schedule:
+    # Run every Wednesday at midnight UTC (0 0 * * 3)
+    # 45 jobs * 4 weeks = 180 jobs. Limit is 200. Safe.
+    - cron: '0 0 * * 3'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-remote-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          curl -X GET "${{ secrets.APP_URL }}/api/cron/ingest-remote-jobs" \
+          -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}" \
+          --fail
