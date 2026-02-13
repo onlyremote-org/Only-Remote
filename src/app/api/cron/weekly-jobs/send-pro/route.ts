@@ -34,13 +34,17 @@ export async function POST(req: Request) {
         // 3. Fetch Pro Users (who have opted IN)
         const { data: users, error: usersError } = await supabase
             .from('profiles')
-            .select('id, email, first_name, job_preferences')
+            .select('id, email, full_name, job_preferences')
             .eq('subscription_tier', 'pro')
-            .eq('email_notifications', true); // Only send to opted-in users
+            .eq('email_notifications', true)
+            .not('email', 'is', null); // Ensure we have email
 
         if (usersError || !users) {
             console.error('[Cron Pro] Error fetching users:', usersError);
-            return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
+            return NextResponse.json({
+                error: 'Failed to fetch users',
+                details: usersError?.message
+            }, { status: 500 });
         }
 
         // 4. Batch Send (Simple loop for now, Brevo API handles rate limits mostly, but we should be serial)
@@ -57,11 +61,12 @@ export async function POST(req: Request) {
             const finalJobs = matchedJobs.slice(0, 10);
 
             // D. Generate HTML
-            const emailHtml = generateWeeklyEmailHtml(user.first_name || 'there', finalJobs, true);
+            const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
+            const emailHtml = generateWeeklyEmailHtml(firstName, finalJobs, true);
 
             // E. Send
             await sendBrevoEmail({
-                to: [{ email: user.email, name: user.first_name }],
+                to: [{ email: user.email, name: user.full_name || firstName }],
                 subject: `🎯 10 New Remote Jobs for You`,
                 htmlContent: emailHtml
             });
