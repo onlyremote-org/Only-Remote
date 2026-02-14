@@ -99,6 +99,17 @@ export default function LoginPage() {
                                 {isPending ? 'Signing in...' : 'Sign in'}
                             </button>
                         </div>
+                        <p className="text-center text-xs text-muted-foreground mt-4">
+                            By continuing, you agree to our{' '}
+                            <Link href="/terms" className="underline hover:text-primary">
+                                Terms of Service
+                            </Link>{' '}
+                            and{' '}
+                            <Link href="/privacy" className="underline hover:text-primary">
+                                Privacy Policy
+                            </Link>
+                            .
+                        </p>
                     </form>
 
                     <div className="mt-6">

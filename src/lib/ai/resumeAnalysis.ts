@@ -2,6 +2,9 @@ import { aiClient } from './client'
 import { ResumeAnalysisResponse } from './types'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
+  // Safety First: Redact PII before sending to AI
+  const redactedText = redactPII(resumeText)
+
   const models = [
     process.env.OPENROUTER_RESUME_MODEL || 'arcee-ai/trinity-mini:free', // Primary: Speed King (0.19s).
     'mistralai/devstral-2-2512:free',                // Secondary: The Genius (0.37s). Mistral Provider.
@@ -21,7 +24,7 @@ You are an expert, merciless ATS (Applicant Tracking System) resume auditor and 
 Analyze the following resume text and provide a detailed report in JSON format.
 
 RESUME TEXT START:
-${resumeText.slice(0, 15000)} 
+${redactedText.slice(0, 15000)} 
 RESUME TEXT END
 
 Your Goals:
@@ -137,4 +140,17 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
   // If we get here, all models failed
   console.error('All models failed to analyze resume.')
   throw new Error(`Analysis failed after trying multiple models. Last error: ${lastError?.message}`)
+}
+
+function redactPII(text: string): string {
+  // Redact Emails
+  const emailRegex = /\b[\w\.-]+@[\w\.-]+\.\w{2,}\b/gi
+  let redacted = text.replace(emailRegex, '[REDACTED_EMAIL]')
+
+  // Redact Phone Numbers (Simple broad match for common formats)
+  // Matches (123) 456-7890, 123-456-7890, 123 456 7890, +1 123 456 7890
+  const phoneRegex = /\b(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b/g
+  redacted = redacted.replace(phoneRegex, '[REDACTED_PHONE]')
+
+  return redacted
 }

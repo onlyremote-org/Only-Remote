@@ -40,6 +40,11 @@ export default function PrivacyPage() {
                             We may obtain job listings and related data from publicly available sources and third‑party APIs. This information is used solely to display job opportunities to you and does not affect how your personal information is processed.
                         </p>
 
+                        <h3 className="text-lg font-medium text-foreground mt-6 mb-2">Artificial Intelligence (AI) Processing</h3>
+                        <p className="text-muted-foreground mb-4">
+                            When you use our resume analysis features, your resume text is processed by third-party Large Language Models (LLMs) to provide feedback. <strong>We automatically redact personal contact information (email and phone numbers) before sending data to our AI providers.</strong> Your data is used solely for generating the analysis and is not used to train external AI models.
+                        </p>
+
                         <h2 className="text-xl font-semibold text-foreground mt-8 mb-4">3. How We Use Your Information</h2>
                         <p className="text-muted-foreground mb-4">
                             We use the information we collect to:

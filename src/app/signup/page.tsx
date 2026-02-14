@@ -157,6 +157,17 @@ export default function SignupPage() {
                                 {isPending ? 'Creating account...' : 'Sign up'}
                             </button>
                         </div>
+                        <p className="text-center text-xs text-muted-foreground mt-4">
+                            By creating an account, you agree to our{' '}
+                            <Link href="/terms" className="underline hover:text-primary">
+                                Terms of Service
+                            </Link>{' '}
+                            and{' '}
+                            <Link href="/privacy" className="underline hover:text-primary">
+                                Privacy Policy
+                            </Link>
+                            .
+                        </p>
                     </form>
 
                     <div className="mt-6">
