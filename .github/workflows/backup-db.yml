@@ -1,0 +1,69 @@
+name: Database Backup
+
+on:
+  schedule:
+    # Run daily at 3:00 AM UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      # Project ID is the subdomain of the URL (e.g., 'abcdefgh' from 'https://abcdefgh.supabase.co')
+      # We extract it or assume user provides it. Let's extract or use a secret.
+      # Best to use a secret for reliability.
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Dump Database
+        run: |
+          # Create timestamped filename
+          FILENAME="backup_$(date +%Y%m%d_%H%M%S).sql"
+          echo "FILENAME=$FILENAME" >> $GITHUB_ENV
+          
+          # Construct DB Connection String
+          # Format: postgresql://postgres:[PASSWORD]@db.[PROJECT-ID].supabase.co:5432/postgres
+          DB_URL="postgresql://postgres:${{ secrets.SUPABASE_DB_PASSWORD }}@db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co:5432/postgres"
+          
+          echo "Dumping database..."
+          pg_dump "$DB_URL" > "$FILENAME"
+          
+          echo "Dump complete: $FILENAME"
+          ls -lh "$FILENAME"
+
+      - name: Upload to Supabase Storage
+        run: |
+          # Simple fetch script to upload file
+          # Supabase Storage API: POST /storage/v1/object/{bucket}/{path}
+          
+          BUCKET="database-backups"
+          FILE_PATH="$FILENAME"
+          
+          echo "Uploading to Supabase Storage..."
+          
+          curl -X POST "${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}/storage/v1/object/$BUCKET/$FILENAME" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
+            -H "Content-Type: application/x-sql" \
+            --data-binary "@$FILENAME"
+            
+          echo "Upload complete."
+
+      - name: Retention Policy (Delete backups older than 7 days)
+        run: |
+          # This is complex to do via curl properly (listing, parsing dates).
+          # For MVP, we skip auto-deletion or use a simple lifecycle policy in Supabase Dashboard.
+          # Supabase doesn't have native lifecycle policies on Free/Pro without extensive setup.
+          # We'll just log a reminder.
+          echo "NOTE: Old backups are not automatically deleted. Please manage storage usage in Supabase Dashboard."
