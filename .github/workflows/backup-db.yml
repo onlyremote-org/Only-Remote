@@ -46,7 +46,7 @@ jobs:
           fi
           
           echo "Dumping database..."
-          pg_dump "$DB_URL" > "$FILENAME"
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" > "$FILENAME"
           
           echo "Dump complete: $FILENAME"
           ls -lh "$FILENAME"
