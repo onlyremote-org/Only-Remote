@@ -28,14 +28,20 @@ jobs:
           sudo apt-get install -y postgresql-client
 
       - name: Dump Database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           # Create timestamped filename
           FILENAME="backup_$(date +%Y%m%d_%H%M%S).sql"
           echo "FILENAME=$FILENAME" >> $GITHUB_ENV
           
           # Construct DB Connection String
-          # Format: postgresql://postgres:[PASSWORD]@db.[PROJECT-ID].supabase.co:5432/postgres
-          DB_URL="postgresql://postgres:${{ secrets.SUPABASE_DB_PASSWORD }}@db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co:5432/postgres"
+          # If SUPABASE_DB_URL is provided (IPv4/Pooler), use it. Else fallback to IPv6 default.
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            DB_URL="$SUPABASE_DB_URL"
+          else
+            DB_URL="postgresql://postgres:${{ secrets.SUPABASE_DB_PASSWORD }}@db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co:5432/postgres"
+          fi
           
           echo "Dumping database..."
           pg_dump "$DB_URL" > "$FILENAME"
