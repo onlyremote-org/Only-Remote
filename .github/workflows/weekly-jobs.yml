@@ -2,13 +2,11 @@ name: Weekly Job Drops
 
 on:
   schedule:
-    # 1. Fetch & Cache: Monday at 08:50 UTC (Moved earlier to give buffer)
-    - cron: '50 8 * * 1'
-    # 2. Send to Pro: Monday at 09:00 UTC
+    # 1. MONDAY: Fetch & Send to Pro (09:00 UTC)
     - cron: '0 9 * * 1'
-    # 3. Send to Free: Wednesday at 09:00 UTC
+    # 2. WEDNESDAY: Send to Free (09:00 UTC)
     - cron: '0 9 * * 3'
-    # 4. Keep Supabase Alive: Daily at 00:00 UTC
+    # 3. Keep Supabase Alive: Daily at 00:00 UTC
     - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
@@ -41,48 +39,55 @@ jobs:
           
           echo "Current Time: DoW=$DOW, Hour=$HOUR, Minute=$MINUTE"
 
-          TARGET_URL=""
-
-          # LOGIC:
-          # We use a wider window (e.g., +/- 5 mins) or specific blocks to map cron to action.
+          # LOGIC: SEQUENTIAL EXECUTION
           
+          # 1. MONDAY (09:00 UTC) -> Fetch Jobs, THEN Send to Pro
+          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
+             echo "Running MONDAY sequence: Fetch -> Send Pro"
+             
+             # Step A: Fetch
+             echo "Triggering FETCH..."
+             # We use -w %{http_code} to capture the status code, and -o /dev/null to hide the body.
+             HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
+             
+             if [ "$HTTP_CODE" -eq 200 ]; then
+                echo "Fetch Success (200). Proceeding to Send Pro..."
+                # Step B: Send Pro
+                # We don't need to check this status, as it's the end of chain.
+                curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/send-pro" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+             else
+                echo "Fetch Failed with status $HTTP_CODE. Aborting Send Pro."
+                exit 1
+             fi
+             exit 0
+          fi
+
+          # 2. WEDNESDAY (09:00 UTC) -> Send to Free
+          if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
+             echo "Running WEDNESDAY sequence: Send Free"
+             curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/send-free" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+             exit 0
+          fi
+
+          # 3. DAILY PING (00:00 UTC)
+          if [ "$HOUR" -eq 00 ]; then
+             # Curl HEAD just to wake up Supabase/Vercel
+             curl --max-time 300 -I https://onlyremote.org
+             exit 0
+          fi
+
           # MANUAL OVERRIDE
           if [ "$EVENT" == "workflow_dispatch" ]; then
-             echo "Manual trigger detected: $MANUAL_ACTION"
+             echo "Manual trigger: $MANUAL_ACTION"
              if [ "$MANUAL_ACTION" == "fetch" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/fetch"; fi
              if [ "$MANUAL_ACTION" == "send-pro" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-pro"; fi
              if [ "$MANUAL_ACTION" == "send-free" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-free"; fi
              if [ "$MANUAL_ACTION" == "ping" ]; then TARGET_URL="https://onlyremote.org"; fi
-          else
-             # CRON SCHEDULE LOGIC (Robust against delays up to 59 mins, though we expect <10)
              
-             # 1. FETCH (Mon 08:50) -> If Mon AND Hour=08 (regardless of minute, since only one run in 8am hour)
-             if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 08 ]; then
-                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/fetch"
+             if [ -n "$TARGET_URL" ]; then
+                curl --max-time 300 -X POST "$TARGET_URL" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
              fi
-
-             # 2. SEND PRO (Mon 09:00) -> If Mon AND Hour=09
-             if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
-                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-pro"
-             fi
-
-             # 3. SEND FREE (Wed 09:00) -> If Wed AND Hour=09
-             if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
-                 TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-free"
-             fi
-
-             # 4. DAILY PING (Any Day 00:00) -> If Hour=00
-             if [ "$HOUR" -eq 00 ]; then
-                 # Curl HEAD request just to wake up
-                 curl -I https://onlyremote.org
-                 exit 0
-             fi
+             exit 0
           fi
 
-          if [ -z "$TARGET_URL" ]; then
-             echo "No matching action for this time/trigger."
-          else
-             echo "Triggering: $TARGET_URL"
-             curl -X POST "$TARGET_URL" \
-             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-          fi
+          echo "No matching action for this time/trigger."
