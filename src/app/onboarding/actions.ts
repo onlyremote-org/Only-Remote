@@ -23,8 +23,8 @@ export async function completeOnboarding(_prevState: any, formData: FormData) {
         .update({
             // full_name and website are now handled at signup/profile creation not here
             job_preferences: preferences,
-            subscription_tier: plan,
-            subscription_status: plan === 'pro' ? 'trialing' : 'active',
+            subscription_tier: 'free',
+            subscription_status: 'active',
             email_notifications: emailNotifications,
             onboarding_completed: true,
             updated_at: new Date().toISOString(),
