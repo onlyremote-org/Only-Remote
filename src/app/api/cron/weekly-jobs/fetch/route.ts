@@ -50,7 +50,7 @@ export async function POST(req: Request) {
             .from('weekly_digest_jobs')
             .upsert(validJobs, {
                 onConflict: 'external_id',
-                ignoreDuplicates: true, // CRITICAL: Only new jobs get 'created_at = now()', so we call them "New"
+                ignoreDuplicates: false, // UPDATE existing jobs so 'created_at' refreshes to now(), keeping them "recent"
                 count: 'exact'
             });
 
