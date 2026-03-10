@@ -110,9 +110,6 @@ function getFallbackJobs(jobs: any[]): any[] {
 function generateWeeklyEmailHtml(firstName: string, jobs: any[], isPro: boolean) {
     const jobsListHtml = jobs.map(job => `
         <div style="margin-bottom: 24px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background-color: #ffffff;">
-            <div style="margin-bottom: 4px;">
-                <span style="background-color: #f3f4f6; color: #4b5563; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500;">${job.source}</span>
-            </div>
             <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #111827;">${job.title}</h3>
             <p style="margin: 0 0 12px 0; font-size: 14px; color: #6b7280;">${job.company}</p>
             <div style="margin-bottom: 16px;">
