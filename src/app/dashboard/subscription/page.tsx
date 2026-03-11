@@ -55,7 +55,10 @@ export default async function SubscriptionPage() {
         .eq('id', user.id)
         .single()
 
-    const isPro = profile?.is_premium === true
+    const now = new Date()
+    const periodEnd = profile?.subscription_period_end ? new Date(profile.subscription_period_end) : null
+    const isPro = profile?.is_premium === true && (!periodEnd || now < periodEnd)
+    const isCancelledAndActive = profile?.cancel_at_period_end === true && isPro
 
     return (
         <div className="max-w-4xl mx-auto py-8">
@@ -117,17 +120,26 @@ export default async function SubscriptionPage() {
                                     <>
                                         {tier.id === 'pro' ? (
                                             <div className="space-y-3">
-                                                <a
-                                                    href={profile?.gumroad_subscription_id
-                                                        ? `https://gumroad.com/subscriptions/${profile.gumroad_subscription_id}/manage`
-                                                        : "https://gumroad.com/library"
-                                                    }
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
-                                                >
-                                                    Manage Subscription
-                                                </a>
+                                                {isCancelledAndActive && periodEnd ? (
+                                                    <div className="rounded-md bg-yellow-500/10 p-3 border border-yellow-500/20 text-center">
+                                                        <p className="text-sm text-yellow-600 dark:text-yellow-500 font-medium">
+                                                            Your Pro access will end on<br />
+                                                            <strong>{periodEnd.toLocaleDateString()}</strong>
+                                                        </p>
+                                                    </div>
+                                                ) : (
+                                                    <a
+                                                        href={profile?.gumroad_subscription_id
+                                                            ? `https://gumroad.com/subscriptions/${profile.gumroad_subscription_id}/manage`
+                                                            : "https://gumroad.com/library"
+                                                        }
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
+                                                    >
+                                                        Manage Subscription
+                                                    </a>
+                                                )}
                                                 <div className="text-xs text-muted-foreground text-center px-1 space-y-1">
                                                     <p><strong>Guest User?</strong> Using the button above usually works directly.</p>
                                                     <p>If not, check your email receipt or <strong>Sign Up</strong> with the same email to claim it.</p>

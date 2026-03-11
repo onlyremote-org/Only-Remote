@@ -10,7 +10,7 @@ export async function checkUsageLimit(userId: string, type: UsageType) {
     // Fetch profile
     const { data: profile, error } = await supabase
         .from('profiles')
-        .select('subscription_tier, resume_scans_count, cover_letters_count, usage_reset_date, is_premium')
+        .select('subscription_tier, resume_scans_count, cover_letters_count, usage_reset_date, is_premium, subscription_period_end')
         .eq('id', userId)
         .single()
 
@@ -18,14 +18,18 @@ export async function checkUsageLimit(userId: string, type: UsageType) {
         throw new Error('Failed to fetch user profile')
     }
 
-    // Pro users are unlimited
-    // We strictly rely on is_premium which is managed by the webhook
-    if (profile.is_premium === true) {
+    const now = new Date()
+
+    // Pro users are unlimited IF they are premium AND their period hasn't ended
+    // This allows them to use features until the end of their month even if they cancel early
+    const periodEnd = profile.subscription_period_end ? new Date(profile.subscription_period_end) : null
+    const hasActivePro = profile.is_premium === true && (!periodEnd || now < periodEnd)
+
+    if (hasActivePro) {
         return { allowed: true, limit: Infinity, count: 0 }
     }
 
     // Free User Logic
-    const now = new Date()
     const lastReset = profile.usage_reset_date ? new Date(profile.usage_reset_date) : new Date(0)
 
     // Check if we need to reset (if last reset was more than 30 days ago)

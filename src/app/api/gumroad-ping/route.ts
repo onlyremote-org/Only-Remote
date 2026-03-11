@@ -33,9 +33,15 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
         }
 
-        // 2. Determine Lifecycle State
+        // 2. Determine Lifecycle State & Resource
+        const resourceName = formData.get('resource_name') as string
         const isRefunded = formData.get('refunded') === 'true'
-        const isCancelled = formData.get('cancelled') === 'true' || formData.get('resource_name') === 'cancellation'
+
+        // Gumroad sends 'cancellation' when they click cancel (period not over)
+        // Gumroad sends 'subscription_ended' or 'subscription_failed' when access is truly over
+        const isCancelled = formData.get('cancelled') === 'true' || resourceName === 'cancellation'
+        const isEnded = resourceName === 'subscription_ended' || resourceName === 'subscription_failed'
+        const isSaleOrUpdate = resourceName === 'sale' || resourceName === 'subscription_updated'
 
         // 3. Identify User
         const supabaseAdmin = await createSupabaseAdmin()
@@ -59,35 +65,49 @@ export async function POST(req: Request) {
 
 
         if (targetUserId) {
-            let updateData = {}
+            let updateData: any = {}
 
-            if (isRefunded) {
-                console.log(`Processing Refund for user ${targetUserId}`)
+            if (isRefunded || isEnded) {
+                console.log(`Processing Refund/End for user ${targetUserId}. Resource: ${resourceName}`)
                 updateData = {
                     subscription_tier: 'free',
-                    subscription_status: 'refunded',
+                    subscription_status: isRefunded ? 'refunded' : 'expired',
                     is_premium: false,
-                    updated_at: new Date().toISOString()
+                    updated_at: new Date().toISOString(),
+                    subscription_period_end: null,
+                    cancel_at_period_end: false
                 }
             } else if (isCancelled) {
                 console.log(`Processing Cancellation for user ${targetUserId}`)
+                // They cancelled, but period is not over yet. They stay premium.
                 updateData = {
-                    subscription_tier: 'free',
                     subscription_status: 'canceled',
-                    is_premium: false,
+                    cancel_at_period_end: true,
                     updated_at: new Date().toISOString()
                 }
-            } else {
+            } else if (isSaleOrUpdate) {
                 // Active Sale / Recurring Charge
-                console.log(`Processing Active Sale for user ${targetUserId}`)
+                console.log(`Processing Active Sale/Update for user ${targetUserId}`)
                 const subscriptionId = formData.get('subscription_id') as string
+
+                // Add 31 days from *now* for the period end. 
+                // Alternatively, parse `next_charge_date` from Gumroad payload if available, 
+                // but 31 days from ping is a safe default for monthly.
+                const periodEnd = new Date()
+                periodEnd.setDate(periodEnd.getDate() + 31)
+
                 updateData = {
                     subscription_tier: 'pro',
                     subscription_status: 'active',
                     is_premium: true,
                     updated_at: new Date().toISOString(),
-                    gumroad_subscription_id: subscriptionId
+                    gumroad_subscription_id: subscriptionId,
+                    subscription_period_end: periodEnd.toISOString(),
+                    cancel_at_period_end: false
                 }
+            } else {
+                console.log(`Ignoring unrecognized resource_name: ${resourceName} for user ${targetUserId}`)
+                return NextResponse.json({ success: true, message: 'Ignored event type' })
             }
 
             const { error } = await supabaseAdmin

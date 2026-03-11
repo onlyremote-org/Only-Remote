@@ -21,7 +21,10 @@ export default async function DashboardPage() {
         .eq('id', user.id)
         .single()
 
-    const isPremium = profile?.is_premium === true
+    const now = new Date()
+    const periodEnd = profile?.subscription_period_end ? new Date(profile.subscription_period_end) : null
+    const isPremium = profile?.is_premium === true && (!periodEnd || now < periodEnd)
+
     const resumeCount = profile?.resume_scans_count || 0
     const coverLetterCount = profile?.cover_letters_count || 0
 
