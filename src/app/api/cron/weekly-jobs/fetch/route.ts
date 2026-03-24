@@ -26,40 +26,72 @@ export async function POST(req: Request) {
         const { jobs } = await fetchAggregatedJobs({ limit: 300 });
         console.log(`[Cron] Fetched ${jobs.length} jobs from APIs.`);
 
-        // 3. Transform to DB format
-        const validJobs = jobs.filter(job => job.title && job.apply_url && job.id).map(job => ({
+        // 3. Validate Jobs
+        const validJobs = jobs.filter(job => job.title && job.apply_url && job.id);
+
+        if (validJobs.length === 0) {
+            return NextResponse.json({ message: 'No valid jobs found to insert.' });
+        }
+
+        const supabase = createAdminClient();
+
+        // 4a. UNIFIED UPSERT: Step 1 - Main `jobs` table
+        // We sync our freshly fetched jobs into the main searchable database first.
+        const mainDbJobs = validJobs.map(job => ({
+            external_id: job.id,
+            title: job.title,
+            company_name: job.company,
+            company_logo: job.company_logo || null,
+            location: job.location || 'Remote',
+            salary_range: job.salary || null,
+            description: job.description_snippet || 'No description available.',
+            apply_url: job.apply_url,
+            tags: job.tags || [],
+            source: job.source || 'aggregator',
+            created_at: new Date().toISOString(),
+            is_featured: false,
+        }));
+
+        const { error: mainDbError } = await supabase
+            .from('jobs')
+            .upsert(mainDbJobs, {
+                onConflict: 'external_id',
+                ignoreDuplicates: false, // Ensure any job details are updated, refreshing their presence
+            });
+
+        if (mainDbError) {
+            console.error('[Cron] Error inserting into main jobs table:', mainDbError);
+            // We log the error but allow the weekly digest queue to continue processing.
+        } else {
+            console.log(`[Cron] Inserted/Updated ${mainDbJobs.length} jobs in main 'jobs' table.`);
+        }
+
+        // 4b. UNIFIED UPSERT: Step 2 - `weekly_digest_jobs` queue
+        // We map the same valid jobs to the schema needed for the weekly email batch.
+        const weeklyJobs = validJobs.map(job => ({
             external_id: job.id,
             title: job.title,
             company: job.company,
             url: job.apply_url,
             tags: job.tags || [],
             logo_url: job.company_logo || null,
-            source: job.source,
-            // We set created_at to NOW for new inserts.
-            // For existing, we will IGNORE the update, so created_at remains old.
+            source: job.source || 'aggregator',
             created_at: new Date().toISOString()
         }));
 
-        if (validJobs.length === 0) {
-            return NextResponse.json({ message: 'No valid jobs found to insert.' });
-        }
-
-        // 4. Insert into DB (Ignore Duplicates to only flag NEW jobs)
-        const supabase = createAdminClient();
-        const { error, count } = await supabase
+        const { error: weeklyError } = await supabase
             .from('weekly_digest_jobs')
-            .upsert(validJobs, {
+            .upsert(weeklyJobs, {
                 onConflict: 'external_id',
-                ignoreDuplicates: false, // UPDATE existing jobs so 'created_at' refreshes to now(), keeping them "recent"
-                count: 'exact'
+                ignoreDuplicates: false, // Update existing to refresh 'created_at' to now(), marking them as "recent" for emails
             });
 
-        if (error) {
-            console.error('[Cron] Error inserting jobs:', error);
-            return NextResponse.json({ error: 'Failed to insert jobs', details: error }, { status: 500 });
+        if (weeklyError) {
+            console.error('[Cron] Error inserting into weekly_digest_jobs:', weeklyError);
+            return NextResponse.json({ error: 'Failed to insert into weekly digest', details: weeklyError }, { status: 500 });
         }
 
-        console.log(`[Cron] Successfully processed jobs. (Supabase doesn't return inserted count for ignoreDuplicates easily, but we assumed success)`);
+        console.log(`[Cron] Successfully processed jobs for weekly digest.`);
 
         // 5. Cleanup Old Jobs (> 30 days)
         const thirtyDaysAgo = new Date();
