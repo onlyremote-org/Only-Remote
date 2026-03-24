@@ -1,0 +1,18 @@
+name: "Cron: Ingest Remotive Jobs (Bi-Daily)"
+
+on:
+  schedule:
+    # Run every 2 days at 6:00 AM UTC (staggered)
+    - cron: '0 6 */2 * *'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-remotive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          curl -X GET "${{ secrets.APP_URL }}/api/cron/ingest-remotive-jobs" \
+          -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}" \
+          --fail

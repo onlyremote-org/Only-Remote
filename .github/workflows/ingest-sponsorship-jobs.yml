@@ -1,0 +1,19 @@
+name: "Cron: Ingest Sponsorship Jobs (Weekly)"
+
+on:
+  schedule:
+    # Run every Sunday at 5:00 AM UTC (staggered)
+    # This is to respect the 5 API requests per month limit.
+    - cron: '0 5 * * 0'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-sponsorship-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          curl -X GET "${{ secrets.APP_URL }}/api/cron/ingest-sponsorship-jobs" \
+          -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}" \
+          --fail

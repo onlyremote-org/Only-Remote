@@ -1,0 +1,18 @@
+name: "Cron: Ingest Remote Interns (Bi-Daily)"
+
+on:
+  schedule:
+    # Run every 2 days at 2:00 AM UTC (staggered)
+    - cron: '0 2 */2 * *'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-remote-intern:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          curl -X GET "${{ secrets.APP_URL }}/api/cron/ingest-remote-intern" \
+          -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}" \
+          --fail
