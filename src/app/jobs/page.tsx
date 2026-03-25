@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { fetchAggregatedJobs } from '@/lib/jobs/aggregate'
+import { searchJobsInDB } from '@/lib/jobs/db-search'
 import { Job } from '@/lib/jobs/types'
 
 import { JobsFilter } from './jobs-filter'
@@ -46,7 +46,7 @@ export default async function JobsPage(props: { searchParams: Promise<{ [key: st
         ? userPreferences.map(p => p.includes(' ') ? `"${p}"` : p).join(' OR ')
         : undefined)
 
-    const { jobs, total } = await fetchAggregatedJobs({
+    const { jobs, total } = await searchJobsInDB({
         limit,
         page,
         q: effectiveQ,
