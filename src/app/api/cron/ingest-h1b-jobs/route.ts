@@ -117,9 +117,20 @@ export async function GET(req: Request) {
             }
         }
 
-        console.log(`[Ingest H1B] Parsed ${rawJobs.length} jobs. Inserting into Supabase...`)
+        console.log(`[Ingest H1B] Parsed ${rawJobs.length} jobs. Deduplicating...`)
 
-        if (rawJobs.length === 0) {
+        // Deduplicate by external_id to prevent Supabase 21000 Cardinality Violation during upsert
+        const uniqueMap = new Map()
+        for (const job of rawJobs) {
+            if (!uniqueMap.has(job.external_id)) {
+                uniqueMap.set(job.external_id, job)
+            }
+        }
+        const uniqueJobs = Array.from(uniqueMap.values())
+
+        console.log(`[Ingest H1B] Deduplicated down to ${uniqueJobs.length} unique jobs. Inserting into Supabase...`)
+
+        if (uniqueJobs.length === 0) {
             return NextResponse.json({ success: true, count: 0, message: 'No new jobs found in README' })
         }
 
@@ -129,8 +140,8 @@ export async function GET(req: Request) {
         const batchSize = 100
         let totalInserted = 0
 
-        for (let i = 0; i < rawJobs.length; i += batchSize) {
-            const batch = rawJobs.slice(i, i + batchSize)
+        for (let i = 0; i < uniqueJobs.length; i += batchSize) {
+            const batch = uniqueJobs.slice(i, i + batchSize)
             const { error } = await supabase.from('jobs').upsert(batch, {
                 onConflict: 'external_id',
                 ignoreDuplicates: false,
