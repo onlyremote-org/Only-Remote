@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 
 // CRON JOB: Run this every Sunday to respect the 5 req/month hard limit.
@@ -48,23 +47,7 @@ export async function GET(req: Request) {
 
         console.log(`[Ingest Sponsorship Jobs] Fetched ${jobs.length} jobs. Processing and inserting into Supabase...`)
 
-        const cookieStore = await cookies()
-        const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.SUPABASE_SERVICE_ROLE_KEY!,
-            {
-                cookies: {
-                    getAll() { return cookieStore.getAll() },
-                    setAll(cookiesToSet) {
-                        try {
-                            cookiesToSet.forEach(({ name, value, options }) =>
-                                cookieStore.set(name, value, options)
-                            )
-                        } catch { }
-                    },
-                },
-            }
-        )
+        const supabase = createAdminClient()
 
         // Transform and Upsert
         const dbJobs = jobs.map((job: any) => {

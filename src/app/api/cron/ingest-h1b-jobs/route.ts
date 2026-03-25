@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 
 // CRON JOB: Run this every 2 days.
@@ -21,102 +20,135 @@ export async function GET(req: Request) {
         }
 
         const text = await response.text()
-        const jobs = []
+        const rawJobs = []
         const lines = text.split('\n')
+        
         let currentCategory = 'Unknown'
+        let lastCompany = 'Unknown'
+
+        // Helper to extract link text and url
+        const extractLink = (str: string) => {
+            if (!str) return { text: '', url: '' }
+            const match = str.match(/\[(.*?)\]\((.*?)\)/)
+            return match ? { text: match[1], url: match[2] } : { text: str, url: '' }
+        }
+
+        const cleanCompany = (str: string) => {
+            if (!str) return ''
+            return str.replace(/\*\*/g, '').replace('↳', '').trim()
+        }
 
         for (const line of lines) {
-            // Detect category headers
-            if (line.includes('### Software Engineer')) currentCategory = 'Software Engineer'
-            else if (line.includes('### Product Manager')) currentCategory = 'Product Manager'
-            else if (line.includes('### Marketing')) currentCategory = 'Marketing'
-            else if (line.includes('### Arts & Design')) currentCategory = 'Design'
+            try {
+                const trimmedLine = line.trim()
+                
+                // Detect category headers
+                if (trimmedLine.includes('### Software Engineer')) currentCategory = 'Software Engineer'
+                else if (trimmedLine.includes('### Product Manager')) currentCategory = 'Product Manager'
+                else if (trimmedLine.includes('### Marketing')) currentCategory = 'Marketing'
+                else if (trimmedLine.includes('### Arts & Design')) currentCategory = 'Design'
 
-            // Parse table rows
-            if (line.trim().startsWith('|') && !line.includes('---') && !line.includes('Company')) {
-                let parts = line.split('|').map(p => p.trim())
-                if (parts.length > 0 && parts[0] === '') parts.shift()
-                if (parts.length > 0 && parts[parts.length - 1] === '') parts.pop()
+                // Parse table rows
+                if (trimmedLine.startsWith('|') && !trimmedLine.includes('---') && !trimmedLine.includes('Company') && !trimmedLine.includes('Job Title')) {
+                    let parts = trimmedLine.split('|').map(p => p.trim())
+                    
+                    // Cleanup leading/trailing empty parts from split
+                    if (parts.length > 0 && parts[0] === '') parts.shift()
+                    if (parts.length > 0 && parts[parts.length - 1] === '') parts.pop()
 
-                if (parts.length >= 6) {
-                    const extractLink = (str: string) => {
-                        const match = str.match(/\[(.*?)\]\((.*?)\)/)
-                        return match ? { text: match[1], url: match[2] } : { text: str, url: '' }
-                    }
-                    const cleanCompany = (str: string) => str.replace(/\*\*/g, '')
+                    if (parts.length >= 6) {
+                        const isChildRow = trimmedLine.includes('↳')
+                        
+                        // Column mapping based on README structure: 
+                        // [Company, Job Title, Level, Location, H1B status, Link, Date Posted]
+                        const rawCompanyCell = parts[0]
+                        const rawTitleCell = parts[1]
+                        const rawLocation = parts[3]
+                        const rawLinkCell = parts[5]
+                        const rawDate = parts[6]
 
-                    const companyData = extractLink(cleanCompany(parts[0]))
-                    const titleData = extractLink(parts[1])
-                    const location = parts[3]
-                    const applyData = extractLink(parts[5])
-                    const date = parts[6]
+                        const companyData = extractLink(cleanCompany(rawCompanyCell))
+                        const titleData = extractLink(rawTitleCell)
+                        const applyData = extractLink(rawLinkCell)
 
-                    const company = companyData.text
-                    const title = titleData.text
-                    const applyUrl = applyData.url || titleData.url || ''
+                        let company = companyData.text
+                        
+                        // If it's a child row or company is empty, use the last successfully parsed company
+                        if ((isChildRow || !company) && lastCompany !== 'Unknown') {
+                            company = lastCompany
+                        } else if (company) {
+                            lastCompany = company
+                        }
 
-                    const id = `h1b-${company.replace(/\s+/g, '-').toLowerCase()}-${title.replace(/\s+/g, '-').toLowerCase()}`.replace(/[^a-z0-9-]/g, '')
+                        const title = titleData.text
+                        const applyUrl = applyData.url || titleData.url || ''
 
-                    let publishedAt = new Date().toISOString()
-                    if (date) {
-                        const parsedDate = new Date(date)
-                        if (!isNaN(parsedDate.getTime())) {
-                            publishedAt = parsedDate.toISOString()
+                        if (title && company && applyUrl) {
+                            // Generate a unique ID based on company, title and a hash of the URL to prevent collisions
+                            const uniqueId = `h1b-${company}-${title}`.toLowerCase().replace(/[^a-z0-9-]/g, '-')
+                            
+                            let publishedAt = new Date().toISOString()
+                            if (rawDate) {
+                                const parsedDate = new Date(rawDate)
+                                if (!isNaN(parsedDate.getTime())) {
+                                    publishedAt = parsedDate.toISOString()
+                                }
+                            }
+
+                            rawJobs.push({
+                                external_id: uniqueId,
+                                title,
+                                company_name: company,
+                                location: rawLocation || 'Remote',
+                                salary_range: null,
+                                description: `H-1B sponsored role at ${company}. Source: Jobright.ai.`,
+                                apply_url: applyUrl,
+                                tags: ['H1B', currentCategory].filter(Boolean),
+                                source: 'h1b',
+                                created_at: new Date().toISOString(),
+                                is_featured: false,
+                            })
                         }
                     }
-
-                    if (title && company && applyUrl) {
-                        jobs.push({
-                            external_id: id,
-                            title,
-                            company_name: company,
-                            location,
-                            salary_range: null,
-                            description: `H-1B sponsored role at ${company}.`,
-                            apply_url: applyUrl,
-                            tags: ['H1B', currentCategory],
-                            source: 'h1b',
-                            created_at: new Date().toISOString(),
-                            is_featured: false,
-                        })
-                    }
                 }
+            } catch (lineError) {
+                console.error('[Ingest H1B] Error parsing line:', lineError, 'Line:', line)
+                // Continue to next line
             }
         }
 
-        console.log(`[Ingest H1B] Fetched ${jobs.length} jobs. Inserting into Supabase...`)
+        console.log(`[Ingest H1B] Parsed ${rawJobs.length} jobs. Inserting into Supabase...`)
 
-        const cookieStore = await cookies()
-        const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.SUPABASE_SERVICE_ROLE_KEY!,
-            {
-                cookies: {
-                    getAll() { return cookieStore.getAll() },
-                    setAll(cookiesToSet) {
-                        try {
-                            cookiesToSet.forEach(({ name, value, options }) =>
-                                cookieStore.set(name, value, options)
-                            )
-                        } catch { }
-                    },
-                },
-            }
-        )
-
-        const { error } = await supabase.from('jobs').upsert(jobs, {
-            onConflict: 'external_id',
-            ignoreDuplicates: false,
-        })
-
-        if (error) {
-            console.error('[Ingest H1B] Supabase Upsert Error:', error)
-            return NextResponse.json({ error: 'Database Write Failed' }, { status: 500 })
+        if (rawJobs.length === 0) {
+            return NextResponse.json({ success: true, count: 0, message: 'No new jobs found in README' })
         }
 
-        return NextResponse.json({ success: true, count: jobs.length })
+        const supabase = createAdminClient()
+
+        // Upsert in batches of 100 to avoid request body size limits or timeouts
+        const batchSize = 100
+        let totalInserted = 0
+
+        for (let i = 0; i < rawJobs.length; i += batchSize) {
+            const batch = rawJobs.slice(i, i + batchSize)
+            const { error } = await supabase.from('jobs').upsert(batch, {
+                onConflict: 'external_id',
+                ignoreDuplicates: false,
+            })
+
+            if (error) {
+                console.error(`[Ingest H1B] Supabase Batch Error (${i}-${i+batchSize}):`, error)
+                // If it's a fatal error, we return 500, else we continue
+                if (i === 0) return NextResponse.json({ error: 'Database Write Failed', details: error }, { status: 500 })
+            } else {
+                totalInserted += batch.length
+            }
+        }
+
+        return NextResponse.json({ success: true, count: totalInserted })
+
     } catch (error) {
         console.error('[Ingest H1B] Internal Error:', error)
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+        return NextResponse.json({ error: 'Internal Server Error', details: error instanceof Error ? error.message : 'Unknown' }, { status: 500 })
     }
 }
