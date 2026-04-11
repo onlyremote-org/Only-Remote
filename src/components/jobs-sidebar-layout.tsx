@@ -9,7 +9,8 @@ import {
     Settings,
     CreditCard,
     LogOut,
-    Briefcase
+    Briefcase,
+    Zap
 } from 'lucide-react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
@@ -58,6 +59,13 @@ export function JobsSidebarLayout({ children, user }: JobsSidebarLayoutProps) {
             href: "/dashboard/preferences",
             icon: (
                 <Settings className="text-muted-foreground h-5 w-5 flex-shrink-0" />
+            ),
+        },
+        {
+            label: "Auto-Apply",
+            href: "/dashboard/auto-apply",
+            icon: (
+                <Zap className="text-muted-foreground h-5 w-5 flex-shrink-0" />
             ),
         },
         {

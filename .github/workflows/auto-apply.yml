@@ -1,0 +1,38 @@
+name: Auto-Apply Pipeline
+
+on:
+  schedule:
+    # Run daily at 14:00 UTC (9am EST, morning in US)
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (score and match but do not submit)'
+        type: boolean
+        default: true
+
+jobs:
+  auto_apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Auto-Apply Pipeline
+        run: |
+          DRY_RUN="${{ inputs.dry_run || 'false' }}"
+          
+          echo "Running Auto-Apply Pipeline (dry_run=$DRY_RUN)..."
+          
+          HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" --max-time 300 \
+            -X GET \
+            "https://onlyremote.org/api/cron/auto-apply?dry_run=$DRY_RUN" \
+            -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
+          
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response:"
+          cat /tmp/response.json
+          
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "Pipeline failed with status $HTTP_CODE"
+            exit 1
+          fi
+          
+          echo "Pipeline completed successfully."

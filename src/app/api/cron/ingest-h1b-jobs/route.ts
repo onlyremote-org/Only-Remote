@@ -95,19 +95,24 @@ export async function GET(req: Request) {
                                 }
                             }
 
-                            rawJobs.push({
-                                external_id: uniqueId,
-                                title,
-                                company_name: company,
-                                location: rawLocation || 'Remote',
-                                salary_range: null,
-                                description: `H-1B sponsored role at ${company}. Source: Jobright.ai.`,
-                                apply_url: applyUrl,
-                                tags: ['H1B', currentCategory].filter(Boolean),
-                                source: 'h1b',
-                                created_at: new Date().toISOString(),
-                                is_featured: false,
-                            })
+                            const finalLocation = rawLocation || 'Remote'
+
+                            // Strict Remote Filter: Only push if the location mentions "Remote"
+                            if (finalLocation.toLowerCase().includes('remote')) {
+                                rawJobs.push({
+                                    external_id: uniqueId,
+                                    title,
+                                    company_name: company,
+                                    location: finalLocation,
+                                    salary_range: null,
+                                    description: `H-1B sponsored role at ${company}. Source: Jobright.ai.`,
+                                    apply_url: applyUrl,
+                                    tags: ['H1B', currentCategory].filter(Boolean),
+                                    source: 'h1b',
+                                    created_at: new Date().toISOString(),
+                                    is_featured: false,
+                                })
+                            }
                         }
                     }
                 }

@@ -75,24 +75,47 @@ export async function deleteAccount(formData: FormData) {
         return { error: 'Please select a reason for leaving' }
     }
 
-    // 1. Log the exit survey using admin client to bypass RLS if needed, though RLS allows insert.
-    // We use admin mainly for the deleteUser part.
+    // 1. Log the exit survey using admin client to bypass RLS if needed
     const { createAdminClient } = await import('@/lib/supabase/admin')
     const adminClient = createAdminClient()
+
+    // Fetch anonymous analytics
+    const { data: profile } = await adminClient
+        .from('profiles')
+        .select('subscription_tier')
+        .eq('id', user.id)
+        .single()
+
+    const { count: savedCount } = await adminClient
+        .from('saved_jobs')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+
+    const { count: applyCount } = await adminClient
+        .from('auto_applications')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+
+    const signupDate = new Date(user.created_at)
+    const now = new Date()
+    const diffDays = Math.floor((now.getTime() - signupDate.getTime()) / (1000 * 3600 * 24))
 
     const { error: surveyError } = await adminClient
         .from('exit_surveys')
         .insert({
             reason: reason,
-            feedback: feedback
+            feedback: feedback,
+            account_tier: profile?.subscription_tier || 'free',
+            days_since_signup: diffDays,
+            total_usage: (savedCount || 0) + (applyCount || 0)
         })
 
     if (surveyError) {
         console.error('Failed to log exit survey:', surveyError)
-        // Continue deletion
+        // Continue deletion even if survey fails to ensure user can delete account
     }
 
-    // 2. Delete the user from Auth (cascades to public.profiles usually if set up, but let's be sure)
+    // 2. Delete the user from Auth (cascades to public.profiles and others)
     const { error: deleteError } = await adminClient.auth.admin.deleteUser(
         user.id
     )

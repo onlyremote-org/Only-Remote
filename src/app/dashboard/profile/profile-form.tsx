@@ -332,19 +332,21 @@ export default function ProfileForm({ user, profile }: ProfileFormProps) {
 
                             <div className="space-y-2">
                                 <label className="block text-sm font-medium text-foreground">
-                                    {deleteReason === "Other"
-                                        ? <>Please explain further <span className="text-red-400">*</span></>
-                                        : "Start typing feedback to improve our pipeline..."
-                                    }
+                                    Please explain further <span className="text-red-400">*</span>
                                 </label>
                                 <textarea
                                     name="feedback"
                                     value={deleteFeedback}
                                     onChange={(e) => setDeleteFeedback(e.target.value)}
                                     className="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 h-24 resize-none"
-                                    placeholder={deleteReason === "Other" ? "Tell us what happened..." : "Any feedback is appreciated..."}
-                                    required={deleteReason === "Other"}
+                                    placeholder="Tell us what happened... (minimum 5 words)"
+                                    required
                                 />
+                                <div className="flex justify-between items-center px-1">
+                                    <p className={`text-[10px] ${deleteFeedback.trim().split(/\s+/).filter(w => w).length >= 5 ? 'text-green-400' : 'text-red-400/70'}`}>
+                                        {deleteFeedback.trim().split(/\s+/).filter(w => w).length}/5 words minimum
+                                    </p>
+                                </div>
                             </div>
 
                             <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
@@ -357,7 +359,7 @@ export default function ProfileForm({ user, profile }: ProfileFormProps) {
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={isDeleting || !deleteReason}
+                                    disabled={isDeleting || !deleteReason || deleteFeedback.trim().split(/\s+/).filter(w => w).length < 5}
                                     className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                                 >
                                     {isDeleting ? (

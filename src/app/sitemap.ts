@@ -1,0 +1,68 @@
+import { MetadataRoute } from 'next'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const baseUrl = 'https://onlyremote.org'
+
+  // Fetch all jobs for dynamic sitemap entries
+  const supabase = createAdminClient()
+  const { data: jobs } = await supabase
+    .from('jobs')
+    .select('id, created_at')
+    .order('created_at', { ascending: false })
+    .limit(5000)
+
+  const jobUrls: MetadataRoute.Sitemap = (jobs || []).map((job) => ({
+    url: `${baseUrl}/jobs/${job.id}`,
+    lastModified: new Date(job.created_at),
+    changeFrequency: 'daily' as const,
+    priority: 0.7,
+  }))
+
+  const staticPages: MetadataRoute.Sitemap = [
+    {
+      url: baseUrl,
+      lastModified: new Date(),
+      changeFrequency: 'daily' as const,
+      priority: 1,
+    },
+    {
+      url: `${baseUrl}/jobs`,
+      lastModified: new Date(),
+      changeFrequency: 'daily' as const,
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/about`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.5,
+    },
+    {
+      url: `${baseUrl}/pricing`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.5,
+    },
+    {
+      url: `${baseUrl}/privacy`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.3,
+    },
+    {
+      url: `${baseUrl}/terms`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.3,
+    },
+    {
+      url: `${baseUrl}/contact`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.4,
+    },
+  ]
+
+  return [...staticPages, ...jobUrls]
+}

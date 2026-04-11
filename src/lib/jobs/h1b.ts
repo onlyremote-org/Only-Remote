@@ -76,22 +76,25 @@ export async function fetchH1BJobs(params: FetchJobsParams): Promise<Job[]> {
                     }
 
                     if (title && company && applyUrl) {
-                        jobs.push({
-                            id,
-                            title,
-                            company,
-                            location,
-                            category: currentCategory,
-                            job_type: 'Full-time', // Assumed for H1B
-                            salary: null,
-                            tags: ['H1B', currentCategory],
-                            description_snippet: `H-1B sponsored role at ${company}.`,
-                            source: 'other',
-                            source_url: applyUrl,
-                            apply_url: applyUrl,
-                            published_at: publishedAt,
-                            company_logo: null
-                        })
+                        const locationStr = location || 'Remote'
+                        if (locationStr.toLowerCase().includes('remote')) {
+                            jobs.push({
+                                id,
+                                title,
+                                company,
+                                location: locationStr,
+                                category: currentCategory,
+                                job_type: 'Full-time', // Assumed for H1B
+                                salary: null,
+                                tags: ['H1B', currentCategory],
+                                description_snippet: `H-1B sponsored role at ${company}.`,
+                                source: 'other',
+                                source_url: applyUrl,
+                                apply_url: applyUrl,
+                                published_at: publishedAt,
+                                company_logo: null
+                            })
+                        }
                     }
                 }
             }

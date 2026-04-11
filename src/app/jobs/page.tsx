@@ -8,6 +8,16 @@ import { Suspense } from 'react'
 import { JobsSidebarLayout } from '@/components/jobs-sidebar-layout'
 import { PaginationControls } from '@/components/pagination-controls'
 import { JobsList } from './jobs-list'
+import { Metadata } from 'next'
+
+export const metadata: Metadata = {
+  title: "Remote Job Listings - Tech, Design, Marketing & H1B Roles",
+  description: "Browse thousands of curated remote jobs across tech, design, marketing, and more. Filter by H1B sponsorship, internships, and global sponsorship. Updated daily.",
+  alternates: {
+    canonical: "https://onlyremote.org/jobs",
+  },
+}
+
 
 
 export default async function JobsPage(props: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
