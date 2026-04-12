@@ -82,7 +82,7 @@ export async function deleteAccount(formData: FormData) {
     // Fetch anonymous analytics
     const { data: profile } = await adminClient
         .from('profiles')
-        .select('subscription_tier')
+        .select('subscription_tier, email_notifications, job_preferences, resume_scans_count, cover_letters_count')
         .eq('id', user.id)
         .single()
 
@@ -107,7 +107,13 @@ export async function deleteAccount(formData: FormData) {
             feedback: feedback,
             account_tier: profile?.subscription_tier || 'free',
             days_since_signup: diffDays,
-            total_usage: (savedCount || 0) + (applyCount || 0)
+            total_usage: (savedCount || 0) + (applyCount || 0),
+            total_resumes: profile?.resume_scans_count || 0,
+            total_cover_letters: profile?.cover_letters_count || 0,
+            weekly_email_enabled: profile?.email_notifications || false,
+            total_jobs_saved: savedCount || 0,
+            total_auto_applications: applyCount || 0,
+            job_preferences: profile?.job_preferences ? profile.job_preferences.join(', ') : null
         })
 
     if (surveyError) {
