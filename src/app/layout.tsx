@@ -10,11 +10,11 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   metadataBase: new URL("https://onlyremote.org"),
   title: {
-    default: "Only Remote - The Premier Remote Job Board for Tech & H1B Roles",
+    default: "Find Your Next Remote Career | Only Remote - AI Powered Job Search",
     template: "%s | Only Remote"
   },
-  description: "Discover the best work-from-anywhere opportunities. Specializing in tech, design, marketing, and remote-first roles with H1B sponsorship support.",
-  keywords: ["remote jobs", "work from home", "tech jobs", "H1B sponsorship", "software engineer", "design jobs", "remote career"],
+  description: "Discover curated work-from-anywhere opportunities across all industries. Optimize your search with our AI resume scanner, tailored cover letter generator, and global visa sponsorship filters.",
+  keywords: ["remote jobs", "work from home", "global careers", "AI resume scanner", "AI cover letter", "visa filtering", "software engineer", "marketing jobs", "design jobs"],
   authors: [{ name: "Only Remote Team" }],
   creator: "Only Remote",
   openGraph: {
@@ -22,8 +22,8 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: "https://onlyremote.org",
     siteName: "Only Remote",
-    title: "Only Remote - The Best Remote Jobs with H1B Sponsorship",
-    description: "Curated work-from-anywhere opportunities in tech, design, and marketing. Find your next global role today.",
+    title: "Only Remote | Curated Global Remote Jobs & AI Tools",
+    description: "Find your next work-from-anywhere opportunity. Use advanced AI to tailor your resume and cover letters for global remote roles.",
     images: [
       {
         url: "/opengraph-image.png",
@@ -35,8 +35,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Only Remote - Remote Jobs for the Global Workforce",
-    description: "Find your next remote-first career opportunity. H1B sponsorship focused roles included.",
+    title: "Only Remote | Work From Anywhere with AI Career Tools",
+    description: "Stop searching, start applying. Curated global remote jobs and AI-powered application tools.",
     images: ["/twitter-image.png"],
   },
   robots: {
@@ -61,7 +61,7 @@ const jsonLd = {
   "name": "Only Remote",
   "url": "https://onlyremote.org",
   "logo": "https://nbreuvbfwqtsxwcpgdeb.supabase.co/storage/v1/object/sign/Logo/logo.png?token=eyJraWQiOiJzdG9yYWdlLXVybC1zaWduaW5nLWtleV8xYjM5MGE3Mi01ZmE3LTQ5OWYtYjdkMy1lYmI2ZGNjMjM2YjAiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJMb2dvL2xvZ28ucG5nIiwiaWF0IjoxNzc1OTQ0NzQ1LCJleHAiOjQ4OTgwMDg3NDV9.IvaJXYoGY3YHGgUslAl0y9g6_PLn3Fj4lGKSCBZIHeA",
-  "description": "Only Remote curates the best work-from-anywhere opportunities in tech, design, marketing, and more. Specializing in H1B sponsorship remote roles.",
+  "description": "Only Remote curates the best work-from-anywhere opportunities across all industries. Specializing in global remote roles and AI-powered job application tools.",
   "sameAs": [
     "https://www.instagram.com/0nlyremote/",
     "https://linkedin.com/company/110536945"

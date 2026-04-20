@@ -27,7 +27,7 @@ export default function OnboardingPage() {
     const [scanResult, setScanResult] = useState<any>(null)
     const [isScanning, setIsScanning] = useState(false)
     const [fileName, setFileName] = useState('')
-    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro'>('pro')
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro_monthly' | 'pro_quarterly' | 'pro_annual'>('pro_quarterly')
     const [resumeFile, setResumeFile] = useState<File | null>(null)
     const [scanError, setScanError] = useState<string>('')
     const [emailNotifications, setEmailNotifications] = useState(true)
@@ -142,7 +142,16 @@ export default function OnboardingPage() {
                     <form action={formAction}>
                         {/* Hidden inputs for multi-step data */}
                         <input type="hidden" name="preferences" value={JSON.stringify(selectedPreferences)} />
-                        <input type="hidden" name="plan" value={selectedPlan} />
+                        <input type="hidden" name="plan" value={selectedPlan === 'free' ? 'free' : 'pro'} />
+                        <input 
+                            type="hidden" 
+                            name="permalink" 
+                            value={
+                                selectedPlan === 'pro_annual' ? 'gorgpm' : 
+                                selectedPlan === 'pro_quarterly' ? 'uyuakn' : 
+                                'eajxq'
+                            } 
+                        />
                         <input type="hidden" name="email_notifications" value={String(emailNotifications)} />
 
                         {step === 1 && (
@@ -492,42 +501,75 @@ export default function OnboardingPage() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div
                                         onClick={() => setSelectedPlan('free')}
-                                        className={`cursor-pointer rounded-xl border p-6 transition-all ${selectedPlan === 'free'
+                                        className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col ${selectedPlan === 'free'
                                             ? 'border-primary bg-primary/10 ring-1 ring-primary'
                                             : 'border-white/10 hover:border-white/20'
                                             }`}
                                     >
                                         <h3 className="font-semibold text-foreground">Free</h3>
                                         <p className="text-2xl font-bold text-foreground mt-2">$0<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
-                                        <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Access to all jobs</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Limited Resume Scan</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Limited Cover Letter Generation</li>
+                                        <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Access to all jobs</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Resume Scan</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Cover Letter Generation</li>
                                         </ul>
                                     </div>
 
                                     <div
-                                        onClick={() => setSelectedPlan('pro')}
-                                        className={`cursor-pointer rounded-xl border p-6 transition-all relative ${selectedPlan === 'pro'
+                                        onClick={() => setSelectedPlan('pro_monthly')}
+                                        className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col ${selectedPlan === 'pro_monthly'
+                                            ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                                            : 'border-white/10 hover:border-white/20'
+                                            }`}
+                                    >
+                                        <h3 className="font-semibold text-foreground">Pro Monthly</h3>
+                                        <p className="text-2xl font-bold text-foreground mt-2">$5.99<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
+                                        <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Everything in Free</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Unlimited AI Tools</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Priority Support</li>
+                                        </ul>
+                                    </div>
+
+                                    <div
+                                        onClick={() => setSelectedPlan('pro_quarterly')}
+                                        className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col relative ${selectedPlan === 'pro_quarterly'
                                             ? 'border-primary bg-primary/10 ring-1 ring-primary'
                                             : 'border-white/10 hover:border-white/20'
                                             }`}
                                     >
                                         <div className="flex justify-between items-start">
-                                            <h3 className="font-semibold text-foreground">Pro</h3>
-                                            <span className="bg-primary text-primary-foreground text-xs px-2 py-1 rounded-full">Recommended</span>
+                                            <h3 className="font-semibold text-foreground">Pro Quarterly</h3>
+                                            <span className="bg-primary text-primary-foreground text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold">Most Popular</span>
                                         </div>
                                         <div className="mt-2">
-                                            <p className="text-2xl font-bold text-foreground">$5.99<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
-                                            <p className="text-xs text-primary font-bold mt-1 ml-0.5">☕ Less than a coffee/mo</p>
+                                            <p className="text-2xl font-bold text-foreground">$15.99<span className="text-sm font-normal text-muted-foreground">/3mo</span></p>
+                                            <p className="text-[10px] text-primary font-bold mt-1">Saves 11%</p>
                                         </div>
-                                        <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Access to all jobs</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Weekly Job Drops (48h Early Access)</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Unlimited Resume Scanner</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Unlimited Cover Letter Generation</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Resume Score Matching for Jobs</li>
-                                            <li className="flex items-center"><Check className="w-4 h-4 mr-2 text-green-400" /> Priority support</li>
+                                        <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Perfect for one cycle</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Full AI Suite Access</li>
+                                        </ul>
+                                    </div>
+
+                                    <div
+                                        onClick={() => setSelectedPlan('pro_annual')}
+                                        className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col relative ${selectedPlan === 'pro_annual'
+                                            ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                                            : 'border-white/10 hover:border-white/20'
+                                            }`}
+                                    >
+                                        <div className="flex justify-between items-start">
+                                            <h3 className="font-semibold text-foreground">Pro Annual</h3>
+                                            <span className="bg-emerald-500 text-white text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold">Best Value</span>
+                                        </div>
+                                        <div className="mt-2">
+                                            <p className="text-2xl font-bold text-foreground">$59.99<span className="text-sm font-normal text-muted-foreground">/yr</span></p>
+                                            <p className="text-[10px] text-emerald-400 font-bold mt-1">Saves 17%</p>
+                                        </div>
+                                        <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Long-term Career Boost</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Best Price Guranteed</li>
                                         </ul>
                                     </div>
                                 </div>

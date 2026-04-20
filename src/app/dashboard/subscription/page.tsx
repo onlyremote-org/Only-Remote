@@ -7,27 +7,54 @@ const tiers = [
     {
         name: 'Free',
         id: 'free',
-        priceMonthly: '$0',
+        priceLabel: '$0',
         description: 'The essentials to find your next remote role.',
         features: [
             'Access to all remote jobs',
             'H1B Visa sponsorship filtering',
-            'Limited AI Resume Scans',
-            'Limited AI Cover Letters',
+            'Limited AI Resume Scans (3/mo)',
+            'Limited AI Cover Letters (3/mo)',
         ],
     },
     {
-        name: 'Pro',
-        id: 'pro',
-        priceMonthly: '$5.99',
-        description: 'Unlock the full power of AI for your job search.',
+        name: 'Pro Monthly',
+        id: 'pro_monthly',
+        permalink: 'eajxq',
+        priceLabel: '$5.99',
+        priceSub: '/mo',
+        description: 'Premium features. Zero commitment.',
         features: [
             'Everything in Free',
-            'Weekly Job Drops (48h Early Access)',
             'Unlimited AI Resume Scans',
             'Unlimited AI Cover Letters',
             'AI Job Matching Scores',
             'Priority Support',
+        ],
+    },
+    {
+        name: 'Pro Quarterly',
+        id: 'pro_quarterly',
+        permalink: 'uyuakn',
+        priceLabel: '$15.99',
+        priceSub: '/3mo',
+        description: 'Most popular for job seekers.',
+        features: [
+            'Everything in Monthly',
+            'Saves 11% over monthly',
+            'Perfect for one search cycle',
+        ],
+    },
+    {
+        name: 'Pro Annual',
+        id: 'pro_annual',
+        permalink: 'gorgpm',
+        priceLabel: '$59.99',
+        priceSub: '/yr',
+        description: 'Best value for long-term growth.',
+        features: [
+            'Everything in Quarterly',
+            'Saves 17% over monthly',
+            'Unlimited access all year',
         ],
     },
 ]
@@ -73,112 +100,103 @@ export default async function SubscriptionPage() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
                 {tiers.map((tier) => {
-                    const isCurrent = (tier.id === 'free' && !isPro) || (tier.id === 'pro' && isPro)
+                    // Normalize the tier identification
+                    const currentPlan = profile?.subscription_plan || 'free'
+                    const isCurrent = (tier.id === 'free' && !isPro) || (tier.id === currentPlan && isPro)
+                    const isProTier = tier.id !== 'free'
+
                     return (
                         <div
                             key={tier.id}
                             className={classNames(
-                                isCurrent ? 'ring-2 ring-primary bg-card' : 'ring-1 ring-border bg-card/50',
-                                'rounded-3xl p-8 xl:p-10 relative flex flex-col justify-between'
+                                isCurrent ? 'ring-2 ring-primary bg-card scale-105 z-10' : 'ring-1 ring-border bg-card/50',
+                                'rounded-3xl p-6 relative flex flex-col justify-between transition-all'
                             )}
                         >
-                            <div>
+                            <div className="flex flex-col h-full">
                                 <div className="flex items-center justify-between gap-x-4">
                                     <h3
                                         id={tier.id}
                                         className={classNames(
                                             isCurrent ? 'text-primary' : 'text-foreground',
-                                            'text-lg font-semibold leading-8'
+                                            'text-md font-semibold leading-8'
                                         )}
                                     >
                                         {tier.name}
                                     </h3>
                                     {isCurrent ? (
-                                        <p className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold leading-5 text-primary">
-                                            Current Plan
+                                        <p className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold leading-5 text-primary uppercase">
+                                            Active
                                         </p>
                                     ) : null}
                                 </div>
-                                <p className="mt-4 text-sm leading-6 text-muted-foreground">{tier.description}</p>
-                                <p className="mt-6 flex items-baseline gap-x-1">
-                                    <span className="text-4xl font-bold tracking-tight text-foreground">{tier.priceMonthly}</span>
-                                    <span className="text-sm font-semibold leading-6 text-muted-foreground">/month</span>
+                                <p className="mt-2 text-xs leading-5 text-muted-foreground">{tier.description}</p>
+                                <p className="mt-4 flex items-baseline gap-x-1">
+                                    <span className="text-3xl font-bold tracking-tight text-foreground">{tier.priceLabel}</span>
+                                    <span className="text-xs font-semibold leading-6 text-muted-foreground">{tier.priceSub}</span>
                                 </p>
-                                <ul role="list" className="mt-8 space-y-3 text-sm leading-6 text-muted-foreground">
+                                <ul role="list" className="mt-6 space-y-2 text-xs leading-5 text-muted-foreground flex-grow">
                                     {tier.features.map((feature) => (
-                                        <li key={feature} className="flex gap-x-3">
-                                            <CheckIcon className="h-6 w-5 flex-none text-primary" aria-hidden="true" />
+                                        <li key={feature} className="flex gap-x-2">
+                                            <CheckIcon className="h-4 w-4 flex-none text-primary" aria-hidden="true" />
                                             {feature}
                                         </li>
                                     ))}
                                 </ul>
-                            </div>
-                            <div className="mt-8">
-                                {isCurrent ? (
-                                    <>
-                                        {tier.id === 'pro' ? (
-                                            <div className="space-y-3">
-                                                {isCancelledAndActive && periodEnd ? (
-                                                    <div className="rounded-md bg-yellow-500/10 p-3 border border-yellow-500/20 text-center">
-                                                        <p className="text-sm text-yellow-600 dark:text-yellow-500 font-medium">
-                                                            Your Pro access will end on<br />
-                                                            <strong>{periodEnd.toLocaleDateString()}</strong>
-                                                        </p>
-                                                    </div>
-                                                ) : (
-                                                    <a
-                                                        href={profile?.gumroad_subscription_id
-                                                            ? `https://gumroad.com/subscriptions/${profile.gumroad_subscription_id}/manage`
-                                                            : "https://gumroad.com/library"
-                                                        }
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-sm font-semibold text-foreground hover:bg-white/20 transition-colors"
-                                                    >
-                                                        Manage Subscription
-                                                    </a>
-                                                )}
-                                                <div className="text-xs text-muted-foreground text-center px-1 space-y-1">
-                                                    <p><strong>Guest User?</strong> Using the button above usually works directly.</p>
-                                                    <p>If not, check your email receipt or <strong>Sign Up</strong> with the same email to claim it.</p>
+
+                                <div className="mt-8">
+                                    {isCurrent ? (
+                                        <>
+                                            {isProTier ? (
+                                                <div className="space-y-3">
+                                                    {isCancelledAndActive && periodEnd ? (
+                                                        <div className="rounded-md bg-yellow-500/10 p-2 border border-yellow-500/20 text-center">
+                                                            <p className="text-[10px] text-yellow-600 dark:text-yellow-500 font-medium">
+                                                                Ends on {periodEnd.toLocaleDateString()}
+                                                            </p>
+                                                        </div>
+                                                    ) : (
+                                                        <a
+                                                            href={profile?.gumroad_subscription_id
+                                                                ? `https://gumroad.com/subscriptions/${profile.gumroad_subscription_id}/manage`
+                                                                : "https://gumroad.com/library"
+                                                            }
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="block w-full rounded-md bg-white/10 px-3 py-2 text-center text-xs font-semibold text-foreground hover:bg-white/20 transition-colors"
+                                                        >
+                                                            Manage
+                                                        </a>
+                                                    )}
                                                 </div>
-                                            </div>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                disabled
-                                                className="block w-full rounded-md bg-muted px-3 py-2 text-center text-sm font-semibold text-muted-foreground shadow-sm cursor-not-allowed"
-                                            >
-                                                Active
-                                            </button>
-                                        )}
-                                    </>
-                                ) : (
-                                    <a
-                                        href={
-                                            tier.id === 'pro'
-                                                ? `https://gum.co/${process.env.GUMROAD_PRODUCT_ID}?wanted=true&userid=${user.id}`
-                                                : '#'
-                                        }
-                                        target={tier.id === 'pro' ? '_self' : '_blank'}
-                                        rel="noopener noreferrer"
-                                        className={classNames(
-                                            tier.id === 'pro'
-                                                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                                                : 'bg-card text-primary ring-1 ring-inset ring-primary/20 hover:ring-primary/30',
-                                            'block w-full rounded-md px-3 py-2 text-center text-sm font-semibold leading-6 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                                        )}
-                                    >
-                                        {tier.id === 'pro' ? 'Upgrade to Pro' : 'Free Forever'}
-                                    </a>
-                                )}
-                                {!isCurrent && tier.id === 'pro' && (
-                                    <p className="mt-2 text-xs text-center text-muted-foreground">
-                                        Note: Use the same email as your account for payment.
-                                    </p>
-                                )}
+                                            ) : (
+                                                <div className="block w-full rounded-md bg-muted px-3 py-2 text-center text-xs font-semibold text-muted-foreground shadow-sm">
+                                                    Current Plan
+                                                </div>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <a
+                                            href={
+                                                isProTier
+                                                    ? `https://gum.co/${tier.permalink}?wanted=true&userid=${user.id}`
+                                                    : '#'
+                                            }
+                                            target={isProTier ? '_self' : '_blank'}
+                                            rel="noopener noreferrer"
+                                            className={classNames(
+                                                isProTier
+                                                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                                    : 'bg-card text-primary ring-1 ring-inset ring-primary/20 hover:ring-primary/30',
+                                                'block w-full rounded-md px-3 py-2 text-center text-xs font-semibold leading-6 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-all'
+                                            )}
+                                        >
+                                            {isProTier ? 'Upgrade' : 'Free Forever'}
+                                        </a>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     )

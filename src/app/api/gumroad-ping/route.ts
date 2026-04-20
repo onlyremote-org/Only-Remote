@@ -89,20 +89,35 @@ export async function POST(req: Request) {
                 // Active Sale / Recurring Charge
                 console.log(`Processing Active Sale/Update for user ${targetUserId}`)
                 const subscriptionId = formData.get('subscription_id') as string
+                const permalink = formData.get('permalink') as string
 
-                // Add 31 days from *now* for the period end. 
-                // Alternatively, parse `next_charge_date` from Gumroad payload if available, 
-                // but 31 days from ping is a safe default for monthly.
+                // Determine Tier and Period based on Permalink
+                let tier = 'pro_monthly'
+                let daysToAdd = 31
+
+                if (permalink === 'gorgpm') {
+                    tier = 'pro_annual'
+                    daysToAdd = 366
+                } else if (permalink === 'uyuakn') {
+                    tier = 'pro_quarterly'
+                    daysToAdd = 93
+                } else if (permalink === 'eajxq') {
+                    tier = 'pro_monthly'
+                    daysToAdd = 31
+                }
+
                 const periodEnd = new Date()
-                periodEnd.setDate(periodEnd.getDate() + 31)
+                periodEnd.setDate(periodEnd.getDate() + daysToAdd)
 
                 updateData = {
-                    subscription_tier: 'pro',
+                    subscription_tier: 'pro', // Legacy support
+                    subscription_plan: tier,   // New multi-tier system
                     subscription_status: 'active',
                     is_premium: true,
                     updated_at: new Date().toISOString(),
                     gumroad_subscription_id: subscriptionId,
                     subscription_period_end: periodEnd.toISOString(),
+                    subscription_renewal_date: periodEnd.toISOString(),
                     cancel_at_period_end: false
                 }
             } else {

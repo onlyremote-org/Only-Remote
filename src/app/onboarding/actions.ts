@@ -58,9 +58,11 @@ export async function completeOnboarding(_prevState: any, formData: FormData) {
     }
 
     revalidatePath('/jobs')
+    revalidatePath('/pricing')
 
     if (plan === 'pro') {
-        redirect(`https://gum.co/${process.env.GUMROAD_PRODUCT_ID}?wanted=true&userid=${user.id}`)
+        const permalink = formData.get('permalink') as string || process.env.GUMROAD_PRODUCT_ID
+        redirect(`https://gum.co/${permalink}?wanted=true&userid=${user.id}`)
     }
 
     redirect('/jobs')
