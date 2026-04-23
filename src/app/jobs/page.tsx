@@ -9,6 +9,7 @@ import { JobsSidebarLayout } from '@/components/jobs-sidebar-layout'
 import { PaginationControls } from '@/components/pagination-controls'
 import { JobsList } from './jobs-list'
 import { Metadata } from 'next'
+import { notFound, redirect } from 'next/navigation'
 
 export const metadata: Metadata = {
   title: "Remote Job Listings - Tech, Design, Marketing & H1B Roles",
@@ -29,12 +30,18 @@ export default async function JobsPage(props: { searchParams: Promise<{ [key: st
     const page = typeof searchParams.page === 'string' ? parseInt(searchParams.page) : 1
     const limit = 24
 
-    // Handle H-1B filter from dropdown (job_type=h1b) or legacy param
+    // Handle H-1B and Sponsorship filters from dropdown or legacy params
     const h1b = searchParams.h1b === 'true' || jobType === 'h1b'
+    const globalSponsorship = searchParams.global_sponsorship === 'true' || jobType === 'global-sponsorship'
 
-    // Fetch jobs and user data in parallel
+    // Fetch user data
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
+
+    // PROTECT THIS PAGE: Redirect guests to login
+    if (!user) {
+        redirect('/login')
+    }
 
     let userPreferences: string[] = []
     // Only fetch preferences if user is logged in and hasn't explicitly searched for a term.
@@ -63,7 +70,8 @@ export default async function JobsPage(props: { searchParams: Promise<{ [key: st
         location,
         job_type: jobType,
         sort,
-        h1b
+        h1b,
+        global_sponsorship: globalSponsorship
     })
 
     const totalPages = Math.ceil(total / limit)

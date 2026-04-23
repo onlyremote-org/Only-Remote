@@ -36,21 +36,30 @@ export default async function Navbar() {
                                         width={80}
                                         className="object-contain brightness-0 dark:invert"
                                         priority
+                                        suppressHydrationWarning
                                     />
+
                                 </div>
                             </Link>
                         </div>
 
-                        {user && (
-                            <div className="hidden sm:flex sm:space-x-6">
+                        <div className="hidden sm:flex sm:space-x-6">
+                            <Link
+                                href="/blog"
+                                className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+                            >
+                                Blog
+                            </Link>
+
+                            {user && (
                                 <Link
                                     href="/jobs"
                                     className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
                                 >
                                     Find Jobs
                                 </Link>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </div>
                     <div className="flex items-center gap-4">
                         {/* ThemeToggle removed */}

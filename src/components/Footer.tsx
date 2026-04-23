@@ -4,6 +4,7 @@ import Image from 'next/image'
 const navigation = {
     product: [
         { name: 'Pricing', href: '/pricing' },
+        { name: 'Blog', href: '/blog' },
     ],
     company: [
         { name: 'About', href: '/about' },
@@ -54,6 +55,7 @@ export default function Footer() {
                                     height={64}
                                     width={64}
                                     className="object-contain brightness-0 dark:invert"
+                                    suppressHydrationWarning
                                 />
                             </div>
                         </div>

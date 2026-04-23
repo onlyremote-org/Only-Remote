@@ -56,7 +56,7 @@ export async function GET(req: Request) {
 
             if (job.location_derived && Array.isArray(job.location_derived)) {
                 const locStr = JSON.stringify(job.location_derived).toLowerCase()
-                if (locStr.includes('united states') || locStr.includes('"country":"us"')) {
+                if (locStr.includes('united states') || locStr.includes('"country":"us"') || locStr.includes('usa') || locStr.includes('"us"')) {
                     isUS = true
                 }
                 locationString = job.location_derived.map((l: any) => {

@@ -25,4 +25,5 @@ export interface FetchJobsParams {
     sort?: 'newest' | 'oldest'
     job_type?: string
     h1b?: boolean
+    global_sponsorship?: boolean
 }

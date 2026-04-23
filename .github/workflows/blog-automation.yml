@@ -1,0 +1,19 @@
+name: OnlyRemote Blog Automation
+
+on:
+  schedule:
+    # Runs at 09:00 UTC every Monday
+    # Change this to '0 9 * * *' for daily
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+    # Allows you to trigger it manually from the GitHub UI
+
+jobs:
+  generate-post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Blog Generation API
+        run: |
+          curl -X GET "${{ secrets.APP_URL }}/api/blog/generate?secret=${{ secrets.BLOG_CRON_SECRET }}" \
+          --fail \
+          --max-time 300

@@ -15,10 +15,12 @@ export async function searchJobsInDB(params: FetchJobsParams): Promise<{ jobs: J
         const from = (page - 1) * limit
         const to = from + limit - 1
 
-        // 1. Initial Query
+        // 1. Initial Query - Use 'planned' count for speed (uses internal DB stats)
+        // If we're just fetching a few teaser jobs, we can skip the count entirely
+        const shouldCount = limit > 5
         let query = supabase
             .from('jobs')
-            .select('*', { count: 'exact' })
+            .select('*', { count: shouldCount ? 'planned' : undefined })
 
         // 2. Sorting
         if (params.sort === 'oldest') {
@@ -48,13 +50,18 @@ export async function searchJobsInDB(params: FetchJobsParams): Promise<{ jobs: J
         }
 
         // 5. Job Type / Category Filter
-        // Note: In our ingestion, 'Internship' and 'H1B' are often saved as tags.
-        if (params.job_type) {
-            const types = params.job_type.toLowerCase().split(',')
-            const typeConditions = types.map(t => `tags.cs.{${t}}`).join(',')
-            query = query.or(typeConditions)
-        } else if (params.h1b) {
-            query = query.contains('tags', ['H1B'])
+        if (params.job_type && params.job_type !== 'global-sponsorship' && params.job_type !== 'h1b') {
+            const types = params.job_type.split(',')
+            query = query.overlaps('tags', types)
+        }
+
+        // 6. Visa & Sponsorship Filters (Works alongside job types)
+        if (params.h1b || params.job_type === 'h1b') {
+            query = query.overlaps('tags', ['H1B', 'h1b', 'via h1b', 'Visa Sponsorship'])
+        }
+
+        if (params.global_sponsorship || params.job_type === 'global-sponsorship') {
+            query = query.overlaps('tags', ['Global Sponsorship', 'Visa Sponsorship'])
         }
 
         // 6. Pagination
