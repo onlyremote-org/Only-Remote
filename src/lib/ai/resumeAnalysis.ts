@@ -1,6 +1,7 @@
 import { aiClient } from './client'
 import { ResumeAnalysisResponse } from './types'
 import * as Sentry from '@sentry/nextjs'
+import OpenAI from 'openai'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
   // Safety First: Redact PII before sending to AI
@@ -17,9 +18,12 @@ export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAna
     'meta-llama/llama-3.2-3b-instruct:free',      // Final emergency fallback.
   ]
 
+  // Load Balancer: Shuffle the list or pick a random starting point to spread rate limits
+  const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+
   let lastError: Error | null = null
 
-  for (const model of models) {
+  for (const model of shuffledModels) {
     try {
       console.log(`Attempting analysis with model: ${model}`)
 
@@ -91,7 +95,7 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
         ],
         max_tokens: 3000,
         response_format: { type: 'json_object' },
-      })
+      }, { timeout: 25000 }) // 25s limit - don't let a hanging model kill the UX
 
       console.log(`OpenRouter Response (${model}):`, JSON.stringify(completion, null, 2))
 
@@ -150,9 +154,82 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
     }
   }
 
-  // If we get here, all models failed
-  console.error('All models failed to analyze resume.')
-  throw new Error(`Analysis failed after trying multiple models. Last error: ${lastError?.message}`)
+  // If we get here, all OpenRouter models failed. Try Groq Failover.
+  console.log('All OpenRouter models failed. Switching to Failover Engine (Groq)...')
+  try {
+      return await tryGroqDirect(prompt);
+  } catch (groqError) {
+      console.error('Groq Failover also failed:', groqError)
+      Sentry.captureException(groqError, { extra: { context: 'Resume Analysis Groq Failover' } });
+      throw new Error(`Analysis failed across all providers. Last error: ${groqError instanceof Error ? groqError.message : String(groqError)}`)
+  }
+}
+
+async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | null> {
+    const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG;
+    if (!groqKey) {
+        throw new Error("No Groq API Key available for failover.");
+    }
+
+    const groqClient = new OpenAI({
+        baseURL: 'https://api.groq.com/openai/v1',
+        apiKey: groqKey,
+    });
+
+    const models = [
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'llama-3.3-70b-versatile',
+        'groq/compound',
+        'openai/gpt-oss-120b',
+        'qwen/qwen3-32b',
+        'llama-3.1-8b-instant'
+    ];
+
+    let lastError = null;
+    for (const model of models) {
+        try {
+            console.log(`Attempting Groq fallback analysis with model: ${model}`);
+            const completion = await groqClient.chat.completions.create({
+                model: model,
+                messages: [
+                    { role: 'system', content: 'You are a strict ATS resume analyzer. Output valid JSON only. Do not output markdown blocks.' },
+                    { role: 'user', content: prompt },
+                ],
+                max_tokens: 3000,
+                response_format: { type: 'json_object' },
+            });
+
+            const content = completion.choices[0].message.content;
+            if (!content) continue;
+
+            // Strip markdown code blocks if present
+            let jsonString = content.replace(/```json\n?|```/g, '').trim();
+
+            // Find the first '{' and last '}'
+            const firstOpen = jsonString.indexOf('{');
+            const lastClose = jsonString.lastIndexOf('}');
+
+            if (firstOpen !== -1 && lastClose !== -1 && lastClose > firstOpen) {
+                jsonString = jsonString.substring(firstOpen, lastClose + 1);
+            }
+
+            const result = JSON.parse(jsonString) as ResumeAnalysisResponse;
+
+            // Validate score
+            if (typeof result.overall_score !== 'number') result.overall_score = 0;
+            result.overall_score = Math.max(0, Math.min(100, result.overall_score));
+            if (!result.extracted_skills) result.extracted_skills = [];
+
+            console.log(`Groq Fallback Analysis Success with ${model}`);
+            return result;
+
+        } catch (error) {
+            console.warn(`Groq model ${model} failed during analysis:`, error);
+            lastError = error;
+        }
+    }
+
+    throw lastError || new Error("All Groq fallback models failed during analysis.");
 }
 
 function redactPII(text: string): string {

@@ -13,48 +13,32 @@ export async function POST(req: Request) {
         const supabase = await createClient()
         const { data: { user } } = await supabase.auth.getUser()
 
+        let userResumeContext = ''
         if (user) {
             const { checkUsageLimit } = await import('@/lib/limits')
-            const { allowed } = await checkUsageLimit(user.id, 'cover_letter')
+            
+            // Parallel Fetch: Get limits AND latest resume simultaneously
+            const [limitResult, resumeResult] = await Promise.all([
+                checkUsageLimit(user.id, 'cover_letter'),
+                supabase
+                    .from('resumes')
+                    .select('structured_resume')
+                    .eq('user_id', user.id)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .single()
+            ])
 
-            if (!allowed) {
+            if (!limitResult.allowed) {
                 return NextResponse.json(
                     { success: false, error: `Limit reached: Upgrade to Pro for unlimited cover letters.` },
                     { status: 403 }
                 )
             }
-        } else if (userName) {
-            // Optional: If you support guest users with different limits, handle here.
-            // But based on current logic, it seemed to rely on userName presence to assume 'user context'.
-            // Given the requirement is strict limits for users, we'll assume logged-in users are the primary concern.
-            // If they are NOT logged in, we might want to block or allow (depending on business rule).
-            // For now, I'll assume only logged-in users can generate (or free guests are unlimited? unlikely).
-            // I will err on side of caution: if no user, we proceed (assuming guest logic is handled elsewhere or is free/limited by IP which we don't have here).
-            // BUT the original code only checked limits 'if (userName)'.
-            // I will leave non-logged-in behavior as is (allow), but enforce strictly for logged-in.
-        }
 
-        if (!jobTitle || !companyName) {
-            return NextResponse.json(
-                { success: false, error: 'Missing required fields' },
-                { status: 400 }
-            )
-        }
-
-        // Fetch user's latest structured resume if logged in
-        let userResumeContext = ''
-        if (user) {
-            const { data: resume } = await supabase
-                .from('resumes')
-                .select('structured_resume')
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .single()
-
-            if (resume?.structured_resume) {
+            if (resumeResult.data?.structured_resume) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const r = resume.structured_resume as any
+                const r = resumeResult.data.structured_resume as any
                 userResumeContext = `
                     CANDIDATE BACKGROND:
                     Work Experience: ${JSON.stringify(r.professional_experience)}
@@ -63,6 +47,13 @@ export async function POST(req: Request) {
                     Projects: ${JSON.stringify(r.projects)}
                     `
             }
+        }
+
+        if (!jobTitle || !companyName) {
+            return NextResponse.json(
+                { success: false, error: 'Missing required fields' },
+                { status: 400 }
+            )
         }
 
         const apiKey = process.env.COVER_LETTER_API_KEY || process.env.OPENROUTER_API_KEY
@@ -117,10 +108,13 @@ export async function POST(req: Request) {
             'meta-llama/llama-3.2-3b-instruct:free',      // Lightweight "emergency" fallback.
         ]
 
+        // Load Balancer: Shuffle the list to spread rate limit usage across models
+        const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+
         let content = ''
         let lastError = null
 
-        for (const model of models) {
+        for (const model of shuffledModels) {
             try {
                 console.log(`Attempting to generate cover letter with model: ${model}`)
                 const completion = await openai.chat.completions.create({
@@ -129,7 +123,7 @@ export async function POST(req: Request) {
                         { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                         { role: 'user', content: prompt },
                     ],
-                })
+                }, { timeout: 15000 }) // 15s timeout - better to fail fast than make user wait 60s for a hung model
 
                 content = completion.choices[0]?.message?.content || ''
                 if (content) break // Success
@@ -151,7 +145,14 @@ export async function POST(req: Request) {
         }
 
         if (!content) {
-            throw lastError || new Error('All models failed to generate content')
+            console.log('All OpenRouter models failed. Switching to Failover Engine (Groq)...')
+            try {
+                content = await tryGroqDirectCoverLetter(prompt);
+            } catch (groqError) {
+                console.error('Groq Failover also failed:', groqError)
+                Sentry.captureException(groqError, { extra: { context: 'Cover Letter Groq Failover' } });
+                throw lastError || new Error(`Cover letter generation failed across all providers. Last error: ${groqError instanceof Error ? groqError.message : String(groqError)}`)
+            }
         }
 
         // Increment usage if successful
@@ -173,4 +174,50 @@ export async function POST(req: Request) {
             { status: 500 }
         )
     }
+}
+
+async function tryGroqDirectCoverLetter(prompt: string): Promise<string> {
+    const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG;
+    if (!groqKey) {
+        throw new Error("No Groq API Key available for failover.");
+    }
+
+    const groqClient = new OpenAI({
+        baseURL: 'https://api.groq.com/openai/v1',
+        apiKey: groqKey,
+    });
+
+    const models = [
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'llama-3.3-70b-versatile',
+        'groq/compound',
+        'openai/gpt-oss-120b',
+        'qwen/qwen3-32b',
+        'llama-3.1-8b-instant'
+    ];
+
+    let lastError = null;
+    for (const model of models) {
+        try {
+            console.log(`Attempting Groq fallback with model: ${model}`);
+            const completion = await groqClient.chat.completions.create({
+                model: model,
+                messages: [
+                    { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
+                    { role: 'user', content: prompt },
+                ],
+            });
+
+            const content = completion.choices[0]?.message?.content || '';
+            if (content) {
+                console.log(`Groq Fallback Success with ${model}`);
+                return content;
+            }
+        } catch (error) {
+            console.warn(`Groq model ${model} failed:`, error);
+            lastError = error;
+        }
+    }
+
+    throw lastError || new Error("All Groq fallback models failed.");
 }
