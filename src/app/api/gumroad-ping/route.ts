@@ -71,6 +71,7 @@ export async function POST(req: Request) {
                 console.log(`Processing Refund/End for user ${targetUserId}. Resource: ${resourceName}`)
                 updateData = {
                     subscription_tier: 'free',
+                    subscription_plan: 'free',
                     subscription_status: isRefunded ? 'refunded' : 'expired',
                     is_premium: false,
                     updated_at: new Date().toISOString(),

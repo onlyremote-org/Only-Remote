@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
+import * as Sentry from '@sentry/nextjs'
 
 export const maxDuration = 60
 
@@ -105,12 +106,15 @@ export async function POST(req: Request) {
         Output ONLY the body of the letter. Do not include "Subject:" line or markdown formatting like **bold**.
         `
 
-        const models = [
-            'meta-llama/llama-3.3-70b-instruct:free',         // Primary: Best "Human-like" Writer. (0.6s). Non-robotic.
-            'arcee-ai/trinity-mini:free',                    // Secondary: Speed King (0.19s). Good backup.
-            'meta-llama/llama-3.1-405b-instruct:free',         // Quality: The "Shakespeare" (405B).
-            'google/gemma-3-27b-it:free',                    // Backup: Safe Google Model
-            'mistralai/devstral-2-2512:free',                // Fallback: Coding Model (Logic focused)
+        // Use environment variable if it exists (e.g., "model1:free,model2:free")
+        const envModels = process.env.OPENROUTER_MODELS?.split(',').map(m => m.trim())
+        
+        const models = (envModels && envModels.length > 0) ? envModels : [
+            'google/gemma-3-27b:free',                    // Successor to Gemma 2. Newest & Smartest.
+            'meta-llama/llama-3.3-70b-instruct:free',     // Most popular, best for "human" writing.
+            'nousresearch/hermes-3-405b-instruct:free',   // Massive model for high-quality logic.
+            'google/gemma-3-12b:free',                    // Fast & efficient backup.
+            'meta-llama/llama-3.2-3b-instruct:free',      // Lightweight "emergency" fallback.
         ]
 
         let content = ''
@@ -131,6 +135,16 @@ export async function POST(req: Request) {
                 if (content) break // Success
             } catch (error) {
                 console.warn(`Failed with model ${model}:`, error)
+                
+                // Only alert Sentry if it's a structural error (like 400 Invalid ID)
+                // We ignore 429 (Rate Limits) to avoid spamming your dashboard.
+                const isInvalidModel = String(error).includes('400') || String(error).includes('not a valid model');
+                if (isInvalidModel) {
+                    Sentry.captureException(error, {
+                        extra: { model, context: 'Cover Letter Generation' }
+                    });
+                }
+                
                 lastError = error
                 // Continue to next model
             }

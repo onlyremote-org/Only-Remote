@@ -1,16 +1,20 @@
 import { aiClient } from './client'
 import { ResumeAnalysisResponse } from './types'
+import * as Sentry from '@sentry/nextjs'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
   // Safety First: Redact PII before sending to AI
   const redactedText = redactPII(resumeText)
 
-  const models = [
-    process.env.OPENROUTER_RESUME_MODEL || 'arcee-ai/trinity-mini:free', // Primary: Speed King (0.19s).
-    'mistralai/devstral-2-2512:free',                // Secondary: The Genius (0.37s). Mistral Provider.
-    'google/gemma-3-27b-it:free',                    // Circuit Breaker: Google Provider. If Mistral is down, this catches it.
-    'mistralai/mistral-small-24b-instruct-2501:free', // Backup: Mistral Privacy.
-    'meta-llama/llama-3.1-405b-instruct:free',         // Hail Mary: Big Brain (405B).
+  // Use comma-separated list from env if available
+  const envModels = process.env.OPENROUTER_RESUME_MODELS?.split(',').map(m => m.trim())
+
+  const models = (envModels && envModels.length > 0) ? envModels : [
+    process.env.OPENROUTER_RESUME_MODEL || 'google/gemma-3-27b:free', // Successor to Gemma 2. Newest & Smartest.
+    'meta-llama/llama-3.3-70b-instruct:free',     // Most popular, best for structure.
+    'nousresearch/hermes-3-405b-instruct:free',   // High-quality frontier model.
+    'google/gemma-3-12b:free',                    // Fast backup.
+    'meta-llama/llama-3.2-3b-instruct:free',      // Final emergency fallback.
   ]
 
   let lastError: Error | null = null
@@ -132,6 +136,15 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
 
     } catch (error) {
       console.error(`Error with model ${model}:`, error)
+      
+      // Notify Sentry if the model ID is invalid
+      const isInvalidModel = String(error).includes('400') || String(error).includes('not a valid model');
+      if (isInvalidModel) {
+          Sentry.captureException(error, {
+              extra: { model, context: 'Resume Analysis' }
+          });
+      }
+
       lastError = error instanceof Error ? error : new Error(String(error))
       // Continue to next model
     }
