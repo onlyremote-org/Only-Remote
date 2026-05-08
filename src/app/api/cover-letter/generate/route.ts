@@ -101,11 +101,11 @@ export async function POST(req: Request) {
         const envModels = process.env.OPENROUTER_MODELS?.split(',').map(m => m.trim())
         
         const models = (envModels && envModels.length > 0) ? envModels : [
-            'google/gemma-3-27b:free',                    // Successor to Gemma 2. Newest & Smartest.
-            'meta-llama/llama-3.3-70b-instruct:free',     // Most popular, best for "human" writing.
-            'nousresearch/hermes-3-405b-instruct:free',   // Massive model for high-quality logic.
-            'google/gemma-3-12b:free',                    // Fast & efficient backup.
-            'meta-llama/llama-3.2-3b-instruct:free',      // Lightweight "emergency" fallback.
+            'google/gemma-3-27b-it:free',                    // Successor to Gemma 2. Newest & Smartest.
+            'meta-llama/llama-3.3-70b-instruct:free',        // Most popular, best for "human" writing.
+            'nousresearch/hermes-3-405b-instruct:free',      // Massive model for high-quality logic.
+            'google/gemma-3-12b-it:free',                   // Fast & efficient backup.
+            'meta-llama/llama-3.2-3b-instruct:free',         // Lightweight "emergency" fallback.
         ]
 
         // Load Balancer: Shuffle the list to spread rate limit usage across models
@@ -188,12 +188,10 @@ async function tryGroqDirectCoverLetter(prompt: string): Promise<string> {
     });
 
     const models = [
-        'meta-llama/llama-4-scout-17b-16e-instruct',
         'llama-3.3-70b-versatile',
-        'groq/compound',
-        'openai/gpt-oss-120b',
-        'qwen/qwen3-32b',
-        'llama-3.1-8b-instant'
+        'llama-3.1-8b-instant',
+        'llama3-70b-8192',
+        'llama3-8b-8192'
     ];
 
     let lastError = null;

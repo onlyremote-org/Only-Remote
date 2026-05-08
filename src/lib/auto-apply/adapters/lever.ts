@@ -20,6 +20,43 @@ const LEVER_API_BASE = 'https://api.lever.co/v0/postings'
 export class LeverAdapter implements ATSAdapter {
     readonly name = 'lever_api'
 
+    async discoverQuestions(applyUrl: string): Promise<any[]> {
+        const parsed = parseLeverUrl(applyUrl)
+        if (!parsed) return []
+        
+        try {
+            // The Lever public Postings API does not formally expose the custom application form schema.
+            // However, we can attempt to fetch the posting details.
+            const url = `${LEVER_API_BASE}/${parsed.company}/${parsed.postingId}`
+            const res = await fetch(url)
+            if (!res.ok) return []
+            
+            const data = await res.json()
+            const customQuestions: any[] = []
+            
+            // If Lever ever adds 'fields' or 'questions' to the public API, this will catch it.
+            if (data.fields && Array.isArray(data.fields)) {
+                const standardFields = ['name', 'email', 'phone', 'resume', 'comments', 'urls']
+                for (const field of data.fields) {
+                    if (!standardFields.includes(field.id || field.name)) {
+                        customQuestions.push({
+                            id: field.id || field.name,
+                            label: field.text || field.name,
+                            type: field.type || 'text',
+                            required: field.required || false,
+                            options: field.options?.map((o: any) => o.text || o)
+                        })
+                    }
+                }
+            }
+            
+            return customQuestions
+        } catch (e) {
+            console.error('[Lever] Failed to discover questions:', e)
+            return []
+        }
+    }
+
     async submit(applyUrl: string, payload: ApplicationPayload): Promise<SubmissionResult> {
         const parsed = parseLeverUrl(applyUrl)
 
@@ -44,6 +81,10 @@ export class LeverAdapter implements ATSAdapter {
             // Optional fields
             if (payload.phone) formData.append('phone', payload.phone)
             if (payload.coverLetter) formData.append('comments', payload.coverLetter)
+            if (payload.resumeContent) {
+                const blob = new Blob([payload.resumeContent], { type: 'text/plain' })
+                formData.append('resume', blob, 'resume.txt')
+            }
 
             // URLs — Lever accepts these as structured "urls" fields
             if (payload.linkedinUrl) formData.append('urls[LinkedIn]', payload.linkedinUrl)
@@ -72,6 +113,15 @@ export class LeverAdapter implements ATSAdapter {
                     .map(([key, val]) => `${key}: ${val}`)
                     .join('\n')
                 formData.set('comments', `${existingComments}\n\n--- Additional Information ---\n${cardsText}`)
+            }
+
+            // Custom Questions (If any were discovered and answered)
+            if (payload.customQuestions) {
+                Object.entries(payload.customQuestions).forEach(([key, value]) => {
+                    // Lever expects custom questions as cards or survey_responses
+                    // We append them as cards to be safe
+                    formData.append(`cards[${key}]`, value.toString())
+                })
             }
 
             // EEO data — Lever accepts these as survey responses

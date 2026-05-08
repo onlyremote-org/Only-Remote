@@ -1,5 +1,6 @@
 import { ATSAdapter, ApplicationPayload, SubmissionResult } from './types'
 import { parseGreenhouseUrl } from '../ats-detector'
+import { ManualAdapter } from './manual'
 
 /**
  * Greenhouse Job Board API Adapter
@@ -50,6 +51,44 @@ const DISABILITY_MAP: Record<string, string> = {
 export class GreenhouseAdapter implements ATSAdapter {
     readonly name = 'greenhouse_api'
 
+    async discoverQuestions(applyUrl: string): Promise<any[]> {
+        const parsed = parseGreenhouseUrl(applyUrl)
+        if (!parsed) return []
+        
+        try {
+            const url = `${GREENHOUSE_API_BASE}/${parsed.boardToken}/jobs/${parsed.jobId}?questions=true`
+            const res = await fetch(url)
+            if (!res.ok) return []
+            
+            const data = await res.json()
+            const customQuestions: any[] = []
+            
+            if (data.questions) {
+                // Filter out standard fields we already handle
+                const standardFields = ['first_name', 'last_name', 'email', 'phone', 'resume', 'cover_letter', 'linked_in_profile_url', 'website_url', 'location']
+                
+                for (const q of data.questions) {
+                    // Greenhouse groups fields inside questions
+                    for (const field of q.fields) {
+                        if (!standardFields.includes(field.name)) {
+                            customQuestions.push({
+                                id: field.name,
+                                label: q.label,
+                                type: field.type,
+                                required: q.required,
+                                options: field.values?.map((v: any) => v.value)
+                            })
+                        }
+                    }
+                }
+            }
+            return customQuestions
+        } catch (e) {
+            console.error('[Greenhouse] Failed to discover questions:', e)
+            return []
+        }
+    }
+
     async submit(applyUrl: string, payload: ApplicationPayload): Promise<SubmissionResult> {
         const parsed = parseGreenhouseUrl(applyUrl)
 
@@ -76,7 +115,12 @@ export class GreenhouseAdapter implements ATSAdapter {
             // Optional fields
             if (payload.phone) formData.append('phone', payload.phone)
             if (payload.coverLetter) formData.append('cover_letter', payload.coverLetter)
-            if (payload.resumeContent) formData.append('resume_text', payload.resumeContent)
+            if (payload.resumeContent) {
+                formData.append('resume_text', payload.resumeContent)
+                // Also append as a file, as some Greenhouse configurations require a file attachment
+                const blob = new Blob([payload.resumeContent], { type: 'text/plain' })
+                formData.append('resume', blob, 'resume.txt')
+            }
             if (payload.linkedinUrl) formData.append('linked_in_profile_url', payload.linkedinUrl)
             if (payload.portfolioUrl) formData.append('website_url', payload.portfolioUrl)
 
@@ -91,10 +135,8 @@ export class GreenhouseAdapter implements ATSAdapter {
                 formData.append('location', `${payload.city}, ${payload.state}`)
             }
 
-            // "How did you hear about this job?"
-            if (payload.howDidYouHear) {
-                formData.append('mapped_url_token', payload.howDidYouHear)
-            }
+            // Greenhouse mapped_url_token expects a specific UUID from their system,
+            // not a string. Removing it to prevent 'Invalid mapped_url_token' errors.
 
             const applicationUrl = `${GREENHOUSE_API_BASE}/${boardToken}/jobs/${jobId}`
 
@@ -108,6 +150,18 @@ export class GreenhouseAdapter implements ATSAdapter {
             if (!response.ok) {
                 const errorBody = await response.text()
                 console.error(`[Greenhouse] Application failed: ${response.status}`, errorBody)
+
+                // Handle reCAPTCHA or blocking
+                if (response.status === 428 || response.status === 403) {
+                    console.log(`[Greenhouse] reCAPTCHA or blocking detected for ${boardToken}. Routing to manual.`)
+                    return {
+                        success: false,
+                        status: 'manual_required',
+                        submissionMethod: this.name,
+                        errorMessage: `Greenhouse requires a manual application (reCAPTCHA or Security). Apply here: ${applyUrl}`,
+                    }
+                }
+
                 return {
                     success: false,
                     status: 'failed',

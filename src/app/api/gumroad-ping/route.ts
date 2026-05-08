@@ -46,9 +46,26 @@ export async function POST(req: Request) {
         // 3. Identify User
         const supabaseAdmin = await createSupabaseAdmin()
         let targetUserId = userId
+        const subscriptionId = formData.get('subscription_id') as string
 
+        // 3a. Lookup by Subscription ID (Most reliable for renewals)
+        if (!targetUserId && subscriptionId) {
+            console.log(`Gumroad Ping: Missing userid param, attempting subscription_id lookup for ${subscriptionId}`)
+            const { data: user } = await supabaseAdmin
+                .from('profiles')
+                .select('id')
+                .eq('gumroad_subscription_id', subscriptionId)
+                .single()
+
+            if (user) {
+                targetUserId = user.id
+                console.log(`Gumroad Ping: Found user ${targetUserId} by subscription_id`)
+            }
+        }
+
+        // 3b. Lookup by Email (Fallback)
         if (!targetUserId && email) {
-            console.log(`Gumroad Ping: Missing userid param, attempting email lookup for ${email}`)
+            console.log(`Gumroad Ping: Missing userid and sub_id, attempting email lookup for ${email}`)
             const { data: user } = await supabaseAdmin
                 .from('profiles')
                 .select('id')
@@ -89,7 +106,6 @@ export async function POST(req: Request) {
             } else if (isSaleOrUpdate) {
                 // Active Sale / Recurring Charge
                 console.log(`Processing Active Sale/Update for user ${targetUserId}`)
-                const subscriptionId = formData.get('subscription_id') as string
                 const permalink = formData.get('permalink') as string
 
                 // Determine Tier and Period based on Permalink

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
         action_type:
-            description: 'Action to run (fetch, send-pro, send-free, ping)'
+            description: 'Action to run (fetch, send-pro, send-free, cleanup, ping)'
             required: true
             default: 'fetch'
             type: choice
@@ -19,14 +19,32 @@ on:
             - fetch
             - send-pro
             - send-free
+            - cleanup
             - ping
 
 jobs:
   weekly_drops:
     runs-on: ubuntu-latest
     steps:
-      - name: Calculate Route
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Execute Action
         id: route
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           # Use github.event_name to detect manual vs schedule
           EVENT="${{ github.event_name }}"
@@ -47,14 +65,12 @@ jobs:
              
              # Step A: Fetch
              echo "Triggering FETCH..."
-             # We use -w %{http_code} to capture the status code, and -o /dev/null to hide the body.
              HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
              
              if [ "$HTTP_CODE" -eq 200 ]; then
                 echo "Fetch Success (200). Proceeding to Send Pro..."
-                # Step B: Send Pro
-                # We don't need to check this status, as it's the end of chain.
-                curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/send-pro" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+                # Step B: Send Pro via local script
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
              else
                 echo "Fetch Failed with status $HTTP_CODE. Aborting Send Pro."
                 exit 1
@@ -65,29 +81,37 @@ jobs:
           # 2. WEDNESDAY (09:00 UTC) -> Send to Free
           if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
              echo "Running WEDNESDAY sequence: Send Free"
-             curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/send-free" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+             npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
              exit 0
           fi
 
-          # 3. DAILY PING (00:00 UTC)
+          # 3. DAILY CLEANUP (00:00 UTC)
           if [ "$HOUR" -eq 00 ]; then
-             # Curl HEAD just to wake up Supabase/Vercel
-             curl --max-time 300 -I https://onlyremote.org
+             echo "Running DAILY CLEANUP (Subscription Janitor)..."
+             npx tsx scripts/send-weekly-emails.ts --action=cleanup
              exit 0
           fi
 
           # MANUAL OVERRIDE
           if [ "$EVENT" == "workflow_dispatch" ]; then
              echo "Manual trigger: $MANUAL_ACTION"
-             if [ "$MANUAL_ACTION" == "fetch" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/fetch"; fi
-             if [ "$MANUAL_ACTION" == "send-pro" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-pro"; fi
-             if [ "$MANUAL_ACTION" == "send-free" ]; then TARGET_URL="https://onlyremote.org/api/cron/weekly-jobs/send-free"; fi
-             if [ "$MANUAL_ACTION" == "ping" ]; then TARGET_URL="https://onlyremote.org"; fi
-             
-             if [ -n "$TARGET_URL" ]; then
-                curl --max-time 300 -X POST "$TARGET_URL" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+             if [ "$MANUAL_ACTION" == "fetch" ]; then
+                curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+             fi
+             if [ "$MANUAL_ACTION" == "send-pro" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
+             fi
+             if [ "$MANUAL_ACTION" == "send-free" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
+             fi
+             if [ "$MANUAL_ACTION" == "cleanup" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=cleanup
+             fi
+             if [ "$MANUAL_ACTION" == "ping" ]; then
+                curl --max-time 300 -I https://onlyremote.org
              fi
              exit 0
           fi
 
           echo "No matching action for this time/trigger."
+

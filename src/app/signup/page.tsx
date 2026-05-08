@@ -129,24 +129,26 @@ export default function SignupPage() {
                             </div>
                         </div>
 
-                        {passwordError && (
-                            <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
-                                {passwordError}
-                            </div>
-                        )}
+                        <div className="empty:hidden">
+                            {passwordError && (
+                                <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
+                                    {passwordError}
+                                </div>
+                            )}
 
-                        {state?.error && typeof state.error === 'string' && (
-                            <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
-                                {state.error}
-                            </div>
-                        )}
+                            {state?.error && typeof state.error === 'string' && (
+                                <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
+                                    {state.error}
+                                </div>
+                            )}
 
-                        {/* Debug: Handle non-string errors to see what they are */}
-                        {state?.error && typeof state.error !== 'string' && (
-                            <div className="rounded-md bg-yellow-500/10 p-3 text-xs text-yellow-500 text-center border border-yellow-500/20">
-                                Debug Error format: {JSON.stringify(state.error)}
-                            </div>
-                        )}
+                            {/* Debug: Handle non-string errors to see what they are */}
+                            {state?.error && typeof state.error !== 'string' && (
+                                <div className="rounded-md bg-yellow-500/10 p-3 text-xs text-yellow-500 text-center border border-yellow-500/20">
+                                    Debug Error format: {JSON.stringify(state.error)}
+                                </div>
+                            )}
+                        </div>
 
                         <div>
                             <button
@@ -154,7 +156,7 @@ export default function SignupPage() {
                                 disabled={isPending}
                                 className="flex w-full justify-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                             >
-                                {isPending ? 'Creating account...' : 'Sign up'}
+                                <span suppressHydrationWarning>{isPending ? 'Creating account...' : 'Sign up'}</span>
                             </button>
                         </div>
                         <p className="text-center text-xs text-muted-foreground mt-4">

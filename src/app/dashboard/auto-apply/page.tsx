@@ -62,29 +62,13 @@ export default async function AutoApplyPage() {
                 )}
             </div>
 
-            <div className="relative mt-8">
-                {/* Coming Soon Overlay */}
-                <div className="absolute inset-0 z-50 bg-background/60 backdrop-blur-[2px] flex items-start justify-center rounded-2xl pt-20">
-                    <div className="flex flex-col items-center gap-3 p-8 bg-card rounded-xl shadow-xl border border-white/10 text-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-primary animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
-                        </svg>
-                        <h3 className="text-xl font-bold text-foreground text-balance">Feature Coming soon</h3>
-                        <p className="text-sm text-muted-foreground text-balance max-w-sm">
-                            We are doing some building and upgrading our AI engines to get you better job matches.
-                            Auto-Apply will be online soon!
-                        </p>
-                    </div>
-                </div>
-
-                <div className="opacity-40 pointer-events-none select-none blur-[1px]">
-                    <AutoApplyForm
-                        autoProfile={autoProfile}
-                        resumes={resumes || []}
-                        userEmail={user.email || ''}
-                        userFullName={profile?.full_name || ''}
-                    />
-                </div>
+            <div className="mt-8">
+                <AutoApplyForm
+                    autoProfile={autoProfile}
+                    resumes={resumes || []}
+                    userEmail={user.email || ''}
+                    userFullName={profile?.full_name || ''}
+                />
             </div>
         </div>
     )

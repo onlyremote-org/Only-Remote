@@ -11,23 +11,14 @@ export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAna
   const envModels = process.env.OPENROUTER_RESUME_MODELS?.split(',').map(m => m.trim())
 
   const models = (envModels && envModels.length > 0) ? envModels : [
-    process.env.OPENROUTER_RESUME_MODEL || 'google/gemma-3-27b:free', // Successor to Gemma 2. Newest & Smartest.
-    'meta-llama/llama-3.3-70b-instruct:free',     // Most popular, best for structure.
-    'nousresearch/hermes-3-405b-instruct:free',   // High-quality frontier model.
-    'google/gemma-3-12b:free',                    // Fast backup.
-    'meta-llama/llama-3.2-3b-instruct:free',      // Final emergency fallback.
+    process.env.OPENROUTER_RESUME_MODEL || 'google/gemma-3-27b-it:free', // Successor to Gemma 2. Newest & Smartest.
+    'meta-llama/llama-3.3-70b-instruct:free',        // Most popular, best for structure.
+    'nousresearch/hermes-3-405b-instruct:free',      // High-quality frontier model.
+    'google/gemma-3-12b-it:free',                   // Fast backup.
+    'meta-llama/llama-3.2-3b-instruct:free',         // Final emergency fallback.
   ]
 
-  // Load Balancer: Shuffle the list or pick a random starting point to spread rate limits
-  const shuffledModels = [...models].sort(() => Math.random() - 0.5);
-
-  let lastError: Error | null = null
-
-  for (const model of shuffledModels) {
-    try {
-      console.log(`Attempting analysis with model: ${model}`)
-
-      const prompt = `
+  const prompt = `
 You are an expert, merciless ATS (Applicant Tracking System) resume auditor and career coach.
 Analyze the following resume text and provide a detailed report in JSON format.
 
@@ -86,6 +77,17 @@ CRITICAL INSTRUCTIONS FOR 'original_text':
 CRITICAL INSTRUCTIONS FOR 'improvement':
 - Use active voice and metrics.
 `
+
+  // Load Balancer: Shuffle the list or pick a random starting point to spread rate limits
+  const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+
+  let lastError: Error | null = null
+
+  for (const model of shuffledModels) {
+    try {
+      console.log(`Attempting analysis with model: ${model}`)
+
+
 
       const completion = await aiClient.chat.completions.create({
         model: model,
@@ -177,12 +179,10 @@ async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | n
     });
 
     const models = [
-        'meta-llama/llama-4-scout-17b-16e-instruct',
         'llama-3.3-70b-versatile',
-        'groq/compound',
-        'openai/gpt-oss-120b',
-        'qwen/qwen3-32b',
-        'llama-3.1-8b-instant'
+        'llama-3.1-8b-instant',
+        'llama3-70b-8192',
+        'llama3-8b-8192'
     ];
 
     let lastError = null;
