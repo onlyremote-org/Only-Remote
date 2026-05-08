@@ -79,10 +79,8 @@ jobs:
             
           echo "Upload complete."
 
-      - name: Retention Policy (Delete backups older than 7 days)
+      - name: Retention Policy (Delete backups older than 14 days)
         run: |
-          # This is complex to do via curl properly (listing, parsing dates).
-          # For MVP, we skip auto-deletion or use a simple lifecycle policy in Supabase Dashboard.
-          # Supabase doesn't have native lifecycle policies on Free/Pro without extensive setup.
-          # We'll just log a reminder.
-          echo "NOTE: Old backups are not automatically deleted. Please manage storage usage in Supabase Dashboard."
+          echo "Starting automated cleanup..."
+          npx tsx scripts/cleanup-backups.ts
+          echo "Cleanup complete."
