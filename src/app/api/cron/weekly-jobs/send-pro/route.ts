@@ -17,14 +17,14 @@ export async function POST(req: Request) {
     try {
         const supabase = createAdminClient();
 
-        // 2. Fetch Cached Jobs (Created in last 24 hours)
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
+        // 2. Fetch Cached Jobs (Created in last 3 days to catch Monday drops)
+        const threeDaysAgo = new Date();
+        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
         const { data: recentJobs, error: jobsError } = await supabase
             .from('weekly_digest_jobs')
             .select('*')
-            .gte('created_at', yesterday.toISOString());
+            .gte('created_at', threeDaysAgo.toISOString());
 
         if (jobsError || !recentJobs || recentJobs.length === 0) {
             console.error('[Cron Pro] No jobs found or error:', jobsError);
@@ -47,33 +47,38 @@ export async function POST(req: Request) {
             }, { status: 500 });
         }
 
-        // 4. Batch Send (Simple loop for now, Brevo API handles rate limits mostly, but we should be serial)
-        let sentCount = 0;
+        // 4. Batch Send (Parallelized with a limit or using Promise.all if count is low)
+        // Since we have only a few Pro users, Promise.all is fine. 
+        // For larger sets, we should use a batching helper.
+        const sendPromises = users.map(async (user) => {
+            try {
+                // A. Match Jobs
+                let matchedJobs = filterJobsForUser(recentJobs, user.job_preferences);
+                // B. Fallback if empty
+                if (matchedJobs.length === 0) {
+                    matchedJobs = getFallbackJobs(recentJobs);
+                }
+                // C. Limit to 10
+                const finalJobs = matchedJobs.slice(0, 10);
 
-        for (const user of users) {
-            // A. Match Jobs
-            let matchedJobs = filterJobsForUser(recentJobs, user.job_preferences);
-            // B. Fallback if empty
-            if (matchedJobs.length === 0) {
-                matchedJobs = getFallbackJobs(recentJobs);
+                // D. Generate HTML
+                const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
+                const emailHtml = generateWeeklyEmailHtml(firstName, finalJobs, true);
+
+                // E. Send
+                return await sendBrevoEmail({
+                    to: [{ email: user.email, name: user.full_name || firstName }],
+                    subject: `🎯 10 New Remote Jobs for You`,
+                    htmlContent: emailHtml
+                });
+            } catch (err) {
+                console.error(`[Cron Pro] Failed to send to ${user.email}:`, err);
+                return null;
             }
-            // C. Limit to 10
-            const finalJobs = matchedJobs.slice(0, 10);
+        });
 
-            // D. Generate HTML
-            const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
-            const emailHtml = generateWeeklyEmailHtml(firstName, finalJobs, true);
-
-            // E. Send
-            await sendBrevoEmail({
-                to: [{ email: user.email, name: user.full_name || firstName }],
-                subject: `🎯 10 New Remote Jobs for You`,
-                htmlContent: emailHtml
-            });
-
-            sentCount++;
-            // Tiny delay to be safe?
-        }
+        const results = await Promise.all(sendPromises);
+        const sentCount = results.filter(r => r !== null).length;
 
         return NextResponse.json({ success: true, sent_count: sentCount });
 

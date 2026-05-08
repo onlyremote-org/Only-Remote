@@ -20,6 +20,14 @@ export type ATSType =
 
 export type ApplicationStatus = 'pending' | 'submitted' | 'failed' | 'skipped' | 'manual_required'
 
+export interface ATSQuestion {
+    id: string
+    label: string
+    type: string // 'short_text', 'long_text', 'multi_select', 'boolean', 'attachment', etc.
+    required: boolean
+    options?: string[] // If it's a dropdown/select
+}
+
 /**
  * Payload that every adapter receives — contains all possible fields
  * that might be needed for any ATS platform.
@@ -83,5 +91,13 @@ export interface SubmissionResult {
  */
 export interface ATSAdapter {
     readonly name: string
+    /** Set to true if the adapter strictly requires a cover letter body (e.g., email) */
+    readonly requiresCoverLetter?: boolean
+    
+    /** 
+     * Optional discovery step to find required custom questions from the ATS form.
+     */
+    discoverQuestions?(applyUrl: string): Promise<ATSQuestion[]>
+
     submit(applyUrl: string, payload: ApplicationPayload): Promise<SubmissionResult>
 }

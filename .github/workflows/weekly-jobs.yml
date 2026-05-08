@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
         action_type:
-            description: 'Action to run (fetch, send-pro, send-free, ping)'
+            description: 'Action to run (fetch, send-pro, send-free, cleanup, ping)'
             required: true
             default: 'fetch'
             type: choice
@@ -19,6 +19,7 @@ on:
             - fetch
             - send-pro
             - send-free
+            - cleanup
             - ping
 
 jobs:
@@ -69,7 +70,7 @@ jobs:
              if [ "$HTTP_CODE" -eq 200 ]; then
                 echo "Fetch Success (200). Proceeding to Send Pro..."
                 # Step B: Send Pro via local script
-                npx tsx scripts/send-weekly-emails.ts --tier=pro
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
              else
                 echo "Fetch Failed with status $HTTP_CODE. Aborting Send Pro."
                 exit 1
@@ -80,14 +81,14 @@ jobs:
           # 2. WEDNESDAY (09:00 UTC) -> Send to Free
           if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
              echo "Running WEDNESDAY sequence: Send Free"
-             npx tsx scripts/send-weekly-emails.ts --tier=free
+             npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
              exit 0
           fi
 
-          # 3. DAILY PING (00:00 UTC)
+          # 3. DAILY CLEANUP (00:00 UTC)
           if [ "$HOUR" -eq 00 ]; then
-             # Curl HEAD just to wake up Supabase/Vercel
-             curl --max-time 300 -I https://onlyremote.org
+             echo "Running DAILY CLEANUP (Subscription Janitor)..."
+             npx tsx scripts/send-weekly-emails.ts --action=cleanup
              exit 0
           fi
 
@@ -98,10 +99,13 @@ jobs:
                 curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
              fi
              if [ "$MANUAL_ACTION" == "send-pro" ]; then
-                npx tsx scripts/send-weekly-emails.ts --tier=pro
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
              fi
              if [ "$MANUAL_ACTION" == "send-free" ]; then
-                npx tsx scripts/send-weekly-emails.ts --tier=free
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
+             fi
+             if [ "$MANUAL_ACTION" == "cleanup" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=cleanup
              fi
              if [ "$MANUAL_ACTION" == "ping" ]; then
                 curl --max-time 300 -I https://onlyremote.org
@@ -110,3 +114,4 @@ jobs:
           fi
 
           echo "No matching action for this time/trigger."
+

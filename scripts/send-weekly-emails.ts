@@ -35,15 +35,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 // --- CLI Arguments ---
 const args = process.argv.slice(2);
-const tierArg = args.find(a => a.startsWith('--tier='));
-const tier = tierArg ? tierArg.split('=')[1] : null;
+const actionArg = args.find(a => a.startsWith('--action='))?.split('=')[1] || 'send';
+const tierArg = args.find(a => a.startsWith('--tier='))?.split('=')[1];
 
-if (tier !== 'pro' && tier !== 'free') {
-    console.error('Invalid or missing tier argument. Use --tier=pro or --tier=free');
-    process.exit(1);
-}
-
-// --- Email Helper ---
+// --- Helper Functions ---
 async function sendBrevoEmail(toEmail: string, toName: string, subject: string, htmlContent: string) {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -67,7 +62,6 @@ async function sendBrevoEmail(toEmail: string, toName: string, subject: string, 
     return response.json();
 }
 
-// --- Filtering Helpers ---
 function filterJobsForUser(jobs: Job[], preferences: string[]): Job[] {
     if (!preferences || preferences.length === 0) return [];
     const normalizedPrefs = preferences.map(p => p.toLowerCase());
@@ -82,7 +76,6 @@ function getFallbackJobs(jobs: Job[]): Job[] {
     return jobs.slice(0, 10);
 }
 
-// --- HTML Generators ---
 function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
     const jobsListHtml = jobs.map(job => `
         <div style="margin-bottom: 24px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background-color: #ffffff;">
@@ -120,16 +113,10 @@ function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
             <h1 style="color: #111827; font-size: 24px; font-weight: 800; margin-bottom: 8px;">OnlyRemote</h1>
             <p style="color: #6b7280; font-size: 16px;">${dayName} Weekly Drop</p>
         </div>
-        
         ${upsellHtml}
-        
         <p style="margin-bottom: 24px;">Hi ${firstName},</p>
         <p style="margin-bottom: 32px;">${introText}</p>
-        
-        <div style="margin-bottom: 32px;">
-            ${jobsListHtml}
-        </div>
-        
+        <div style="margin-bottom: 32px;">${jobsListHtml}</div>
         <div style="text-align: center; padding-top: 32px; border-top: 1px solid #e5e7eb; color: #9ca3af; font-size: 12px;">
             <p>&copy; ${new Date().getFullYear()} OnlyRemote. All rights reserved.</p>
             <p><a href="https://onlyremote.org/settings" style="color: #9ca3af; text-decoration: underline;">Manage Preferences</a></p>
@@ -139,16 +126,67 @@ function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
     `;
 }
 
-// --- Main Logic ---
-async function main() {
-    console.log(`[Email Script] Starting run for ${tier} tier users...`);
+// --- Action: Cleanup ---
+async function handleCleanup() {
+    console.log('[Janitor] Starting subscription cleanup check...');
+    const now = new Date().toISOString();
 
-    // 1. Fetch Cached Jobs (Pro: last 3 days, Free: last 7 days)
-    const lookbackDays = tier === 'pro' ? 3 : 7;
+    const { data: expiredUsers, error: fetchError } = await supabase
+        .from('profiles')
+        .select('id, email, subscription_period_end')
+        .eq('subscription_tier', 'pro')
+        .lt('subscription_period_end', now);
+
+    if (fetchError) {
+        console.error('[Janitor] Error fetching expired users:', fetchError);
+        return;
+    }
+
+    if (!expiredUsers || expiredUsers.length === 0) {
+        console.log('[Janitor] No expired Pro users found.');
+        return;
+    }
+
+    console.log(`[Janitor] Found ${expiredUsers.length} expired Pro users. Downgrading...`);
+
+    const { error: updateError } = await supabase
+        .from('profiles')
+        .update({
+            subscription_tier: 'free',
+            subscription_plan: 'free',
+            subscription_status: 'expired',
+            is_premium: false,
+            updated_at: new Date().toISOString()
+        })
+        .in('id', expiredUsers.map(u => u.id));
+
+    if (updateError) {
+        console.error('[Janitor] Error during downgrade:', updateError);
+    } else {
+        expiredUsers.forEach(u => console.log(`[Janitor] Downgraded: ${u.email} (Expired: ${u.subscription_period_end})`));
+        console.log(`[Janitor] Successfully downgraded ${expiredUsers.length} users.`);
+    }
+}
+
+// --- Action: Send Emails ---
+async function handleSend() {
+    if (tierArg !== 'pro' && tierArg !== 'free') {
+        console.error('Invalid or missing tier argument for send action. Use --tier=pro or --tier=free');
+        process.exit(1);
+    }
+
+    console.log(`[Email Script] Starting run for ${tierArg} tier users...`);
+
+    // Safeguard: Run cleanup before sending to make sure we don't send Pro emails to expired users
+    if (tierArg === 'pro') {
+        await handleCleanup();
+    }
+
+    // 1. Fetch Cached Jobs
+    const lookbackDays = tierArg === 'pro' ? 3 : 7;
     const lookbackDate = new Date();
     lookbackDate.setDate(lookbackDate.getDate() - lookbackDays);
 
-    console.log(`[Email Script] Fetching jobs since ${lookbackDate.toISOString()}...`);
     const { data: recentJobs, error: jobsError } = await supabase
         .from('weekly_digest_jobs')
         .select('*')
@@ -156,15 +194,14 @@ async function main() {
 
     if (jobsError || !recentJobs || recentJobs.length === 0) {
         console.error('[Email Script] No jobs found or error:', jobsError);
-        process.exit(0); // Exit gracefully so cron doesn't fail unnecessarily
+        process.exit(0);
     }
-    console.log(`[Email Script] Found ${recentJobs.length} recent jobs in queue.`);
 
     // 2. Fetch Users
     const { data: users, error: usersError } = await supabase
         .from('profiles')
         .select('id, email, full_name, job_preferences')
-        .eq('subscription_tier', tier)
+        .eq('subscription_tier', tierArg)
         .eq('email_notifications', true)
         .not('email', 'is', null);
 
@@ -173,26 +210,22 @@ async function main() {
         process.exit(1);
     }
     
-    console.log(`[Email Script] Found ${users.length} active ${tier} subscribers.`);
+    console.log(`[Email Script] Sending to ${users.length} active ${tierArg} subscribers.`);
 
-    // 3. Batch Send (Chunked parallel processing)
+    // 3. Batch Send
     const CHUNK_SIZE = 20;
     let sentCount = 0;
 
     for (let i = 0; i < users.length; i += CHUNK_SIZE) {
         const chunk = users.slice(i, i + CHUNK_SIZE);
-        console.log(`[Email Script] Processing batch ${i/CHUNK_SIZE + 1} of ${Math.ceil(users.length / CHUNK_SIZE)}...`);
-        
         const results = await Promise.all(chunk.map(async (user) => {
             try {
                 let matchedJobs = filterJobsForUser(recentJobs as Job[], user.job_preferences);
-                if (matchedJobs.length === 0) {
-                    matchedJobs = getFallbackJobs(recentJobs as Job[]);
-                }
+                if (matchedJobs.length === 0) matchedJobs = getFallbackJobs(recentJobs as Job[]);
                 const finalJobs = matchedJobs.slice(0, 10);
 
                 const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
-                const isPro = tier === 'pro';
+                const isPro = tierArg === 'pro';
                 const emailHtml = generateHtml(firstName, finalJobs, isPro);
                 const subject = isPro ? `🎯 10 New Remote Jobs for You` : `🚀 Top 10 Remote Jobs for You`;
 
@@ -203,14 +236,24 @@ async function main() {
                 return false;
             }
         }));
-        
         sentCount += results.filter(Boolean).length;
     }
+    console.log(`[Email Script] Completed! Sent ${sentCount} emails.`);
+}
 
-    console.log(`[Email Script] Completed! Successfully sent ${sentCount} out of ${users.length} emails.`);
+// --- Main Runner ---
+async function main() {
+    if (actionArg === 'cleanup') {
+        await handleCleanup();
+    } else if (actionArg === 'send') {
+        await handleSend();
+    } else {
+        console.error(`Unknown action: ${actionArg}`);
+        process.exit(1);
+    }
 }
 
 main().catch(err => {
-    console.error('[Email Script] Unhandled error:', err);
+    console.error('[Script] Fatal error:', err);
     process.exit(1);
 });

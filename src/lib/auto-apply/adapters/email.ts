@@ -12,6 +12,7 @@ import { sendBrevoEmail } from '@/lib/email'
 
 export class EmailAdapter implements ATSAdapter {
     readonly name = 'email'
+    readonly requiresCoverLetter = true
 
     async submit(applyUrl: string, payload: ApplicationPayload): Promise<SubmissionResult> {
         const recipientEmail = parseEmailUrl(applyUrl)

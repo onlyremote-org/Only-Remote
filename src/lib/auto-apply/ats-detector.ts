@@ -102,12 +102,6 @@ const ATS_PATTERNS: { type: ATSType; patterns: string[] }[] = [
         ],
     },
     {
-        type: 'jobright',
-        patterns: [
-            'jobright.ai',
-        ],
-    },
-    {
         type: 'email',
         patterns: [
             'mailto:',
@@ -130,6 +124,13 @@ export function detectATS(applyUrl: string): ATSType {
     }
 
     return 'unknown'
+}
+
+/**
+ * Returns true if the ATS type supports fully automated (headless) submission.
+ */
+export function isAutoSubmittable(type: ATSType): boolean {
+    return ['greenhouse', 'lever', 'ashby', 'email'].includes(type)
 }
 
 /**
@@ -202,6 +203,45 @@ export function parseEmailUrl(applyUrl: string): string | null {
     if (applyUrl.startsWith('mailto:')) {
         const email = applyUrl.replace('mailto:', '').split('?')[0].trim()
         return email || null
+    }
+    return null
+}
+/**
+ * Extract the Ashby company slug and job ID from an Ashby URL.
+ * 
+ * Supported formats:
+ * - https://jobs.ashbyhq.com/{company}/{job_id}
+ * - https://app.ashbyhq.com/{company}/posting/{job_id}
+ */
+export function parseAshbyUrl(applyUrl: string): { company: string; jobId: string } | null {
+    try {
+        const url = new URL(applyUrl)
+        if (!url.hostname.includes('ashbyhq.com')) return null
+
+        const pathParts = url.pathname.split('/').filter(Boolean)
+        
+        // Pattern: /jobs.ashbyhq.com/{company}/{job_id}
+        if (url.hostname === 'jobs.ashbyhq.com') {
+            if (pathParts.length >= 2) {
+                return {
+                    company: pathParts[0],
+                    jobId: pathParts[1],
+                }
+            }
+        }
+        
+        // Pattern: /app.ashbyhq.com/{company}/posting/{job_id}
+        if (url.hostname === 'app.ashbyhq.com') {
+            const postingIndex = pathParts.indexOf('posting')
+            if (postingIndex >= 1 && postingIndex + 1 < pathParts.length) {
+                return {
+                    company: pathParts[postingIndex - 1],
+                    jobId: pathParts[postingIndex + 1],
+                }
+            }
+        }
+    } catch {
+        // Invalid URL
     }
     return null
 }

@@ -139,10 +139,48 @@ Output JSON ONLY as an array:
 // ─── Internal AI Call Helpers ────────────────────────────────────
 
 const MODELS = [
-    'openrouter/free',
-    'google/gemini-2.0-flash-exp:free',
-    'meta-llama/llama-3-8b-instruct:free',
+    'google/gemma-3-27b-it:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'nousresearch/hermes-3-405b-instruct:free',
+    'google/gemma-3-12b-it:free',
+    'meta-llama/llama-3.2-3b-instruct:free',
 ]
+
+import OpenAI from 'openai'
+
+async function tryGroqDirect(prompt: string, isBatch: boolean): Promise<any> {
+    const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG;
+    if (!groqKey) throw new Error("No Groq API Key available for failover.");
+
+    const groqClient = new OpenAI({
+        baseURL: 'https://api.groq.com/openai/v1',
+        apiKey: groqKey,
+    });
+
+    const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+
+    for (const model of models) {
+        try {
+            console.log(`[Groq Fallback] Attempting ${isBatch ? 'batch ' : ''}match with ${model}`);
+            const completion = await groqClient.chat.completions.create({
+                model: model,
+                messages: [
+                    { role: 'system', content: 'You are a job matching AI. Always respond with valid JSON only.' },
+                    { role: 'user', content: prompt },
+                ],
+                response_format: { type: 'json_object' },
+            });
+
+            const content = completion.choices[0].message.content;
+            if (!content) continue;
+
+            return JSON.parse(content);
+        } catch (error) {
+            console.warn(`Groq fallback model ${model} failed:`, error);
+        }
+    }
+    throw new Error("All Groq fallbacks failed.");
+}
 
 async function delay(ms: number) {
     return new Promise(resolve => setTimeout(resolve, ms))
@@ -170,13 +208,22 @@ async function callAIForMatch(prompt: string): Promise<JobMatchResult> {
                 score: Math.min(100, Math.max(0, parsed.score || 0)),
                 reason: parsed.reason || 'No reason provided.',
             }
-        } catch (error) {
-            console.warn(`[Job Matcher] Model ${model} failed:`, error)
-            lastError = error
+            } catch (error) {
+                console.warn(`[Job Matcher] Model ${model} failed:`, error)
+                lastError = error
+            }
         }
-    }
 
-    throw lastError || new Error('All models failed for job matching')
+    // Try Groq failover
+    try {
+        const parsed = await tryGroqDirect(prompt, false);
+        return {
+            score: Math.min(100, Math.max(0, parsed.score || 0)),
+            reason: parsed.reason || 'No reason provided.',
+        }
+    } catch (groqError) {
+        throw lastError || new Error('All models failed for job matching')
+    }
 }
 
 async function callAIForBatchMatch(prompt: string): Promise<Array<{ index: number; score: number; reason: string }>> {
@@ -217,11 +264,28 @@ async function callAIForBatchMatch(prompt: string): Promise<Array<{ index: numbe
                 score: Math.min(100, Math.max(0, item.score || 0)),
                 reason: item.reason || 'No reason provided.',
             }))
-        } catch (error) {
-            console.warn(`[Job Matcher] Batch model ${model} failed:`, error)
-            lastError = error
+            } catch (error) {
+                console.warn(`[Job Matcher] Batch model ${model} failed:`, error)
+                lastError = error
+            }
         }
-    }
 
-    throw lastError || new Error('All models failed for batch job matching')
+    // Try Groq failover
+    try {
+        const parsed = await tryGroqDirect(prompt, true);
+        let items = Array.isArray(parsed) ? parsed : (parsed.results || parsed.jobs || parsed.matches || [])
+        if (items.length === 0 && parsed.index !== undefined) {
+            items = [parsed]
+        }
+
+        if (items.length === 0) throw new Error('Groq returned no results.');
+
+        return items.map((item: any) => ({
+            index: item.index ?? 0,
+            score: Math.min(100, Math.max(0, item.score || 0)),
+            reason: item.reason || 'No reason provided.',
+        }))
+    } catch (groqError) {
+        throw lastError || new Error('All models failed for batch job matching')
+    }
 }

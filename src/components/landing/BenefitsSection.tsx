@@ -39,7 +39,7 @@ const features = [
         icon: Trash2,
     },
     {
-        name: 'Auto-Apply (Coming Soon)',
+        name: 'Auto-Apply',
         description:
             'Set your preferences and let our bots automatically apply to the best matching jobs for you while you sleep.',
         icon: Bot,

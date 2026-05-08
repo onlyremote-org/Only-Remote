@@ -1,7 +1,9 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { processUser } from '@/lib/auto-apply/pipeline'
 
 export async function saveAutoApplyProfile(formData: FormData) {
     const supabase = await createClient()
@@ -119,4 +121,40 @@ export async function toggleAutoApply(enabled: boolean) {
 
     revalidatePath('/dashboard/auto-apply')
     return { success: true }
+}
+
+export async function triggerTestAutoApply() {
+    const supabase = await createClient()
+    const {
+        data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) return { error: 'Not authenticated' }
+
+    // Check if user is Pro
+    const { data: profile } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, job_preferences, is_premium, subscription_period_end')
+        .eq('id', user.id)
+        .single()
+
+    const now = new Date()
+    const periodEnd = profile?.subscription_period_end ? new Date(profile.subscription_period_end) : null
+    const isPro = profile?.is_premium === true && (!periodEnd || now < periodEnd)
+
+    if (!isPro) {
+        return { error: 'Test Auto-Apply is only available for Pro users.' }
+    }
+
+    try {
+        const adminSupabase = createAdminClient()
+        // We run in dry_run: false for a "Real Test"
+        const result = await processUser(adminSupabase, profile, false)
+        
+        revalidatePath('/dashboard/auto-apply/history')
+        return { success: true, result }
+    } catch (error) {
+        console.error('Error triggering test auto-apply:', error)
+        return { error: error instanceof Error ? error.message : 'Unknown error' }
+    }
 }

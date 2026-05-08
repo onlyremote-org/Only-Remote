@@ -1,4 +1,5 @@
 import { ATSAdapter, ApplicationPayload, SubmissionResult } from './types'
+import { parseAshbyUrl } from '../ats-detector'
 
 /**
  * Ashby Job Board Adapter
@@ -17,8 +18,43 @@ import { ATSAdapter, ApplicationPayload, SubmissionResult } from './types'
 export class AshbyAdapter implements ATSAdapter {
     readonly name = 'ashby_api'
 
+    async discoverQuestions(applyUrl: string): Promise<any[]> {
+        const parsed = parseAshbyUrl(applyUrl)
+        if (!parsed) return []
+        
+        try {
+            const url = `https://api.ashbyhq.com/posting-api/job-board/${parsed.company}/posting/${parsed.jobId}`
+            const res = await fetch(url)
+            if (!res.ok) return []
+            
+            const data = await res.json()
+            const customQuestions: any[] = []
+            
+            if (data.applicationFormDefinition && data.applicationFormDefinition.fields) {
+                // Filter out standard fields
+                const standardFields = ['name', 'email', 'phone', 'resume', 'coverLetter', 'linkedInUrl', 'websiteUrl', 'githubUrl', 'location']
+                
+                for (const field of data.applicationFormDefinition.fields) {
+                    if (!standardFields.includes(field.path)) {
+                        customQuestions.push({
+                            id: field.path,
+                            label: field.title || field.label || field.path,
+                            type: field.type || 'short_text',
+                            required: field.isRequired || false,
+                            options: field.selectableValues?.map((v: any) => v.label || v.value) || undefined
+                        })
+                    }
+                }
+            }
+            return customQuestions
+        } catch (e) {
+            console.error('[Ashby] Failed to discover questions:', e)
+            return []
+        }
+    }
+
     async submit(applyUrl: string, payload: ApplicationPayload): Promise<SubmissionResult> {
-        const parsed = this.parseAshbyUrl(applyUrl)
+        const parsed = parseAshbyUrl(applyUrl)
 
         if (!parsed) {
             return {
@@ -45,6 +81,10 @@ export class AshbyAdapter implements ATSAdapter {
             if (payload.portfolioUrl) formData.append('websiteUrl', payload.portfolioUrl)
             if (payload.githubUrl) formData.append('githubUrl', payload.githubUrl)
             if (payload.coverLetter) formData.append('coverLetter', payload.coverLetter)
+            if (payload.resumeContent) {
+                const blob = new Blob([payload.resumeContent], { type: 'text/plain' })
+                formData.append('resume', blob, 'resume.txt')
+            }
 
             // Location data
             if (payload.city || payload.state) {
@@ -58,6 +98,13 @@ export class AshbyAdapter implements ATSAdapter {
             // Source tracking
             if (payload.howDidYouHear) {
                 formData.append('source', payload.howDidYouHear)
+            }
+
+            // Custom Questions
+            if (payload.customQuestions) {
+                Object.entries(payload.customQuestions).forEach(([key, value]) => {
+                    formData.append(key, value.toString())
+                })
             }
 
             // Attempt submission via Ashby's posting API
@@ -131,26 +178,5 @@ export class AshbyAdapter implements ATSAdapter {
         }
     }
 
-    /**
-     * Parse Ashby URL to extract company slug and job posting ID.
-     * 
-     * Format: https://jobs.ashbyhq.com/{company}/{job_id}
-     */
-    private parseAshbyUrl(applyUrl: string): { company: string; jobId: string } | null {
-        try {
-            const url = new URL(applyUrl)
-            if (!url.hostname.includes('ashbyhq.com')) return null
 
-            const pathParts = url.pathname.split('/').filter(Boolean)
-            if (pathParts.length >= 2) {
-                return {
-                    company: pathParts[0],
-                    jobId: pathParts[1],
-                }
-            }
-        } catch {
-            // Invalid URL
-        }
-        return null
-    }
 }

@@ -49,31 +49,40 @@ export async function POST(req: Request) {
 
         console.log(`[Cron Free] Sending to ${users.length} Free users. Pool Size: ${recentJobs.length} jobs.`);
 
-        // 4. Batch Send
+        // 4. Batch Send (Chunked to avoid rate limits while remaining fast enough for 60s timeout)
+        const CHUNK_SIZE = 20;
         let sentCount = 0;
 
-        for (const user of users) {
-            // A. Match Jobs
-            let matchedJobs = filterJobsForUser(recentJobs, user.job_preferences);
-            // B. Fallback
-            if (matchedJobs.length === 0) {
-                matchedJobs = getFallbackJobs(recentJobs);
-            }
-            // C. Limit to 10
-            const finalJobs = matchedJobs.slice(0, 10);
+        for (let i = 0; i < users.length; i += CHUNK_SIZE) {
+            const chunk = users.slice(i, i + CHUNK_SIZE);
+            const results = await Promise.all(chunk.map(async (user) => {
+                try {
+                    // A. Match Jobs
+                    let matchedJobs = filterJobsForUser(recentJobs, user.job_preferences);
+                    // B. Fallback
+                    if (matchedJobs.length === 0) {
+                        matchedJobs = getFallbackJobs(recentJobs);
+                    }
+                    // C. Limit to 10
+                    const finalJobs = matchedJobs.slice(0, 10);
 
-            // D. Generate HTML with Upsell
-            const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
-            const emailHtml = generateWeeklyFreeEmailHtml(firstName, finalJobs);
+                    // D. Generate HTML with Upsell
+                    const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
+                    const emailHtml = generateWeeklyFreeEmailHtml(firstName, finalJobs);
 
-            // E. Send
-            await sendBrevoEmail({
-                to: [{ email: user.email, name: user.full_name || firstName }],
-                subject: `🚀 Top 10 Remote Jobs for You`,
-                htmlContent: emailHtml
-            });
-
-            sentCount++;
+                    // E. Send
+                    await sendBrevoEmail({
+                        to: [{ email: user.email, name: user.full_name || firstName }],
+                        subject: `🚀 Top 10 Remote Jobs for You`,
+                        htmlContent: emailHtml
+                    });
+                    return true;
+                } catch (err) {
+                    console.error(`[Cron Free] Failed to send to ${user.email}:`, err);
+                    return false;
+                }
+            }));
+            sentCount += results.filter(Boolean).length;
         }
 
         return NextResponse.json({ success: true, sent_count: sentCount });

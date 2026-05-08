@@ -84,11 +84,13 @@ export default function LoginPage() {
                             </div>
                         </div>
 
-                        {state?.error && (
-                            <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
-                                {state.error}
-                            </div>
-                        )}
+                        <div className="empty:hidden">
+                            {state?.error && (
+                                <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
+                                    {state.error}
+                                </div>
+                            )}
+                        </div>
 
                         <div>
                             <button
@@ -96,7 +98,7 @@ export default function LoginPage() {
                                 disabled={isPending}
                                 className="flex w-full justify-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                             >
-                                {isPending ? 'Signing in...' : 'Sign in'}
+                                <span suppressHydrationWarning>{isPending ? 'Signing in...' : 'Sign in'}</span>
                             </button>
                         </div>
                         <p className="text-center text-xs text-muted-foreground mt-4">

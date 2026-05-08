@@ -89,11 +89,13 @@ function VerifyEmailForm() {
                         </div>
                     </div>
 
-                    {verifyState?.error && (
-                        <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
-                            {verifyState.error}
-                        </div>
-                    )}
+                    <div className="empty:hidden">
+                        {verifyState?.error && (
+                            <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
+                                {verifyState.error}
+                            </div>
+                        )}
+                    </div>
 
                     <div>
                         <button
@@ -114,11 +116,13 @@ function VerifyEmailForm() {
                         disabled={!canResend || isResending}
                         className="text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
-                        {canResend ? (
-                            isResending ? 'Sending...' : 'Resend Code'
-                        ) : (
-                            `Resend code in ${timeLeft}s`
-                        )}
+                        <span suppressHydrationWarning>
+                            {canResend ? (
+                                isResending ? 'Sending...' : 'Resend Code'
+                            ) : (
+                                `Resend code in ${timeLeft}s`
+                            )}
+                        </span>
                     </button>
 
                     {resendMessage && (

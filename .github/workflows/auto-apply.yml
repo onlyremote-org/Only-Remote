@@ -15,24 +15,24 @@ jobs:
   auto_apply:
     runs-on: ubuntu-latest
     steps:
-      - name: Run Auto-Apply Pipeline
-        run: |
-          DRY_RUN="${{ inputs.dry_run || 'false' }}"
-          
-          echo "Running Auto-Apply Pipeline (dry_run=$DRY_RUN)..."
-          
-          HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" --max-time 300 \
-            -X GET \
-            "https://onlyremote.org/api/cron/auto-apply?dry_run=$DRY_RUN" \
-            -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
-          
-          echo "HTTP Status: $HTTP_CODE"
-          echo "Response:"
-          cat /tmp/response.json
-          
-          if [ "$HTTP_CODE" -ne 200 ]; then
-            echo "Pipeline failed with status $HTTP_CODE"
-            exit 1
-          fi
-          
-          echo "Pipeline completed successfully."
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Auto-Apply Automation
+        run: npx tsx src/scripts/auto-apply-executor.ts
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
