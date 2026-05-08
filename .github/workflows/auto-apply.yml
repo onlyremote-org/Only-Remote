@@ -1,9 +1,9 @@
 name: Auto-Apply Pipeline
 
 on:
-  schedule:
-    # Run daily at 14:00 UTC (9am EST, morning in US)
-    - cron: '0 14 * * *'
+#  schedule:
+#    # Run daily at 14:00 UTC (9am EST, morning in US)
+#    - cron: '0 14 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

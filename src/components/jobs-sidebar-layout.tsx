@@ -61,13 +61,13 @@ export function JobsSidebarLayout({ children, user }: JobsSidebarLayoutProps) {
                 <Settings className="text-muted-foreground h-5 w-5 flex-shrink-0" />
             ),
         },
-        {
+        /* {
             label: "Auto-Apply",
             href: "/dashboard/auto-apply",
             icon: (
                 <Zap className="text-muted-foreground h-5 w-5 flex-shrink-0" />
             ),
-        },
+        }, */
         {
             label: "Subscription",
             href: "/dashboard/subscription",
