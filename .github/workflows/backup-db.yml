@@ -41,7 +41,7 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           # Create timestamped filename
-          FILENAME="backup_$(date +%Y%m%d_%H%M%S).sql"
+          FILENAME="backup_$(date +%Y%m%d_%H%M%S).sql.gz"
           echo "FILENAME=$FILENAME" >> $GITHUB_ENV
           
           # Construct DB Connection String
@@ -52,8 +52,8 @@ jobs:
             DB_URL="postgresql://postgres:${{ secrets.SUPABASE_DB_PASSWORD }}@db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co:5432/postgres"
           fi
           
-          echo "Dumping database..."
-          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" > "$FILENAME"
+          echo "Dumping database (gzipped)..."
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" | gzip > "$FILENAME"
           
           echo "Dump complete: $FILENAME"
           ls -lh "$FILENAME"

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import * as dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
+import zlib from 'zlib'
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
@@ -26,8 +27,12 @@ if (!SUPABASE_URL || !SUPABASE_KEY || SUPABASE_URL.trim() === '') {
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 
 function getCleanContent(filePath: string): string {
-    const content = fs.readFileSync(filePath, 'utf-8')
-    return content
+    const fileBuffer = fs.readFileSync(filePath)
+    const decompressed = filePath.endsWith('.gz')
+        ? zlib.gunzipSync(fileBuffer).toString('utf-8')
+        : fileBuffer.toString('utf-8')
+        
+    return decompressed
         .split('\n')
         .map(line => line.trim())
         .filter(line => line.length > 0 && !line.startsWith('--'))
@@ -80,13 +85,16 @@ async function uploadBackup() {
             // Proceed with upload if download fails as a fallback
         } else if (downloadData) {
             // 3. Compare contents ignoring comments
-            const downloadedText = await downloadData.text()
-            
-            // Create a temporary file to use our existing clean logic
-            const tempFilePath = path.resolve(process.cwd(), 'temp_downloaded_backup.sql')
-            fs.writeFileSync(tempFilePath, downloadedText)
-            
             console.log(`[Backup Upload] Comparing files...`)
+            
+            // Write downloaded data to temp file (keep .gz if the file is gzipped)
+            const isLatestGzipped = latestBackup.name.endsWith('.gz')
+            const tempFilePath = path.resolve(process.cwd(), `temp_downloaded_backup${isLatestGzipped ? '.sql.gz' : '.sql'}`)
+            
+            const arrayBuffer = await downloadData.arrayBuffer()
+            const buffer = Buffer.from(arrayBuffer)
+            fs.writeFileSync(tempFilePath, buffer)
+            
             const oldContent = getCleanContent(tempFilePath)
             const newContent = getCleanContent(localFilePath)
             
@@ -109,11 +117,12 @@ async function uploadBackup() {
     if (shouldUpload) {
         console.log(`[Backup Upload] Uploading ${fileName} to Supabase...`)
         const fileBuffer = fs.readFileSync(localFilePath)
+        const contentType = fileName.endsWith('.gz') ? 'application/gzip' : 'application/x-sql'
         const { data: uploadData, error: uploadError } = await supabase
             .storage
             .from(BUCKET_NAME)
             .upload(fileName, fileBuffer, {
-                contentType: 'application/x-sql',
+                contentType: contentType,
                 duplex: 'half'
             })
             
