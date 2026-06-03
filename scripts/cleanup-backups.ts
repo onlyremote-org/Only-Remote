@@ -8,7 +8,8 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
 const BUCKET_NAME = 'database-backups'
-const RETENTION_DAYS = 14
+const MAX_BACKUPS = 5
+const MIN_BACKUPS_SAFEGUARD = 2
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
     console.error('Error: Missing Supabase environment variables.')
@@ -18,7 +19,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 
 async function cleanupBackups() {
-    console.log(`[Cleanup] Starting backup cleanup. Retention: ${RETENTION_DAYS} days.`)
+    console.log(`[Cleanup] Starting backup cleanup. Max backups to keep: ${MAX_BACKUPS}.`)
 
     // 1. List all files in the bucket
     const { data: files, error: listError } = await supabase
@@ -39,20 +40,22 @@ async function cleanupBackups() {
         return
     }
 
-    // 2. Identify files older than RETENTION_DAYS
-    const now = new Date()
-    const expirationDate = new Date(now.getTime() - (RETENTION_DAYS * 24 * 60 * 60 * 1000))
-    
-    const filesToDelete = files
-        .filter(file => new Date(file.created_at) < expirationDate)
-        .map(file => file.name)
-
-    if (filesToDelete.length === 0) {
-        console.log('[Cleanup] No expired files to delete.')
+    // 2. Identify files to delete (keep MAX_BACKUPS, ensure at least MIN_BACKUPS_SAFEGUARD are kept)
+    if (files.length <= MIN_BACKUPS_SAFEGUARD) {
+        console.log(`[Cleanup] Only ${files.length} backups exist. Keeping all due to minimum safeguard of ${MIN_BACKUPS_SAFEGUARD}.`)
         return
     }
 
-    console.log(`[Cleanup] Found ${filesToDelete.length} expired files. Deleting...`)
+    if (files.length <= MAX_BACKUPS) {
+        console.log(`[Cleanup] Number of backups (${files.length}) is within the limit of ${MAX_BACKUPS}. No action needed.`)
+        return
+    }
+
+    // Files are already sorted newest first by the API query.
+    // The files from index 0 to MAX_BACKUPS - 1 are kept.
+    const filesToDelete = files.slice(MAX_BACKUPS).map(file => file.name)
+
+    console.log(`[Cleanup] Found ${filesToDelete.length} extra files. Deleting...`)
 
     // 3. Delete the files
     const { data: deleteData, error: deleteError } = await supabase

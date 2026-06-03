@@ -50,24 +50,27 @@ export async function GET(req: Request) {
             console.log(`[Cleanup] Deleted ${deletedWeekly} weekly jobs older than 30 days.`)
         }
 
-        // 3. Cleanup old backups (older than 90 days)
-        const ninetyDaysAgo = new Date()
-        ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90)
+        // 3. Cleanup old backups (keep max 5)
+        const MAX_BACKUPS = 5
+        const MIN_BACKUPS_SAFEGUARD = 2
 
         const { data: files, error: listError } = await supabase
             .storage
             .from('database-backups')
-            .list()
+            .list('', {
+                limit: 100,
+                sortBy: { column: 'created_at', order: 'desc' }
+            })
 
         if (listError) {
             console.error('[Cleanup] Error listing backups:', listError)
             errors.push('Failed to list database backups in storage')
         } else if (files && files.length > 0) {
-            const filesToDelete = files
-                .filter(file => file.created_at && new Date(file.created_at) < ninetyDaysAgo)
-                .map(file => file.name)
-
-            if (filesToDelete.length > 0) {
+            if (files.length <= MIN_BACKUPS_SAFEGUARD || files.length <= MAX_BACKUPS) {
+                console.log(`[Cleanup] Number of backups (${files.length}) is within the limit. No action needed.`)
+            } else {
+                const filesToDelete = files.slice(MAX_BACKUPS).map(file => file.name)
+                
                 const { error: deleteError } = await supabase
                     .storage
                     .from('database-backups')
@@ -78,10 +81,8 @@ export async function GET(req: Request) {
                     errors.push('Failed to clean database backups in storage')
                 } else {
                     deletedBackups = filesToDelete.length
-                    console.log(`[Cleanup] Deleted ${deletedBackups} backup files older than 90 days.`)
+                    console.log(`[Cleanup] Deleted ${deletedBackups} backup files to maintain the maximum of ${MAX_BACKUPS} backups.`)
                 }
-            } else {
-                console.log(`[Cleanup] No backups older than 90 days found.`)
             }
         }
 

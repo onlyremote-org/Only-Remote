@@ -60,35 +60,16 @@ jobs:
           echo "Dump complete: $FILENAME"
           ls -lh "$FILENAME"
 
-      - name: Upload to Supabase Storage
+      - name: Conditional Backup Upload
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
         run: |
-          # Simple fetch script to upload file
-          # Supabase Storage API: POST /storage/v1/object/{bucket}/{path}
-          
-          # Use the Env Variable set at job level, or fallback
-          URL="${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}"
-          if [ -z "$URL" ]; then
-            URL="${{ secrets.SUPABASE_URL }}"
-          fi
-          
-          if [ -z "$URL" ]; then
-            echo "Error: details: Supabase URL secret is missing or empty."
-            exit 1
-          fi
+          echo "Running conditional upload script..."
+          npx tsx scripts/backup-upload.ts
 
-          BUCKET="database-backups"
-          FILE_PATH="$FILENAME"
-          
-          echo "Uploading to Supabase Storage at $URL..."
-          
-          curl -X POST "$URL/storage/v1/object/$BUCKET/$FILENAME" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-            -H "Content-Type: application/x-sql" \
-            --data-binary "@$FILENAME"
-            
-          echo "Upload complete."
-
-      - name: Retention Policy (Delete backups older than 14 days)
+      - name: Enforce Retention Policy
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
         run: |
           echo "Starting automated cleanup..."
           npx tsx scripts/cleanup-backups.ts
