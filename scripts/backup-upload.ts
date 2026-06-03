@@ -6,12 +6,20 @@ import fs from 'fs'
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
+let SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
+const SUPABASE_PROJECT_ID = process.env.SUPABASE_PROJECT_ID
 const BUCKET_NAME = 'database-backups'
 
-if (!SUPABASE_URL || !SUPABASE_KEY) {
+if ((!SUPABASE_URL || SUPABASE_URL.trim() === '') && SUPABASE_PROJECT_ID && SUPABASE_PROJECT_ID.trim() !== '') {
+    SUPABASE_URL = `https://${SUPABASE_PROJECT_ID.trim()}.supabase.co`
+}
+
+if (!SUPABASE_URL || !SUPABASE_KEY || SUPABASE_URL.trim() === '') {
     console.error('Error: Missing Supabase environment variables.')
+    console.error('SUPABASE_URL:', SUPABASE_URL)
+    console.error('SUPABASE_KEY:', SUPABASE_KEY ? 'Set' : 'Not Set')
+    console.error('SUPABASE_PROJECT_ID:', SUPABASE_PROJECT_ID ? 'Set' : 'Not Set')
     process.exit(1)
 }
 
