@@ -11,6 +11,7 @@ import { ApplicationPayload, ATSAdapter, SubmissionResult } from '@/lib/auto-app
 import { aiClient } from '@/lib/ai/client'
 import OpenAI from 'openai'
 import { sendBrevoEmail } from '@/lib/email'
+import { getActiveModels } from '@/lib/ai/models-resolver'
 
 // ─── Adapter Registry ────────────────────────────────────────────
 const adapters: Record<string, ATSAdapter> = {
@@ -270,13 +271,7 @@ export async function generateCoverLetter(
     structuredResume: any,
     tone: string
 ): Promise<string> {
-    const models = [
-        'google/gemma-3-27b-it:free',
-        'meta-llama/llama-3.3-70b-instruct:free',
-        'nousresearch/hermes-3-405b-instruct:free',
-        'google/gemma-3-12b-it:free',
-        'meta-llama/llama-3.2-3b-instruct:free',
-    ]
+    const models = await getActiveModels()
 
     const skills = structuredResume.skills?.join(', ') || ''
     const experience = structuredResume.professional_experience
@@ -298,7 +293,17 @@ Rules:
 - Do not include header/footer (just the letter body)
 - Output plain text, no markdown`
 
-    for (const model of models) {
+    const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+
+    let attempts = 0;
+    const maxOpenRouterAttempts = 2;
+
+    for (const model of shuffledModels) {
+        if (attempts >= maxOpenRouterAttempts) {
+            console.log(`[Auto-Apply] Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early.`);
+            break;
+        }
+        attempts++;
         try {
             const completion = await aiClient.chat.completions.create({
                 model,
@@ -306,14 +311,14 @@ Rules:
                     { role: 'system', content: 'You write professional cover letters. Output plain text only.' },
                     { role: 'user', content: prompt },
                 ],
-            })
+            }, { timeout: 8000 })
 
             const content = completion.choices[0].message.content || ''
             if (content.length > 50) return content
-            } catch (error) {
-                console.warn(`[Auto-Apply] Cover letter model ${model} failed:`, error)
-            }
+        } catch (error) {
+            console.warn(`[Auto-Apply] Cover letter model ${model} failed:`, error)
         }
+    }
 
     // Try Groq failover for cover letter
     try {
@@ -323,6 +328,7 @@ Rules:
         const groqClient = new OpenAI({
             baseURL: 'https://api.groq.com/openai/v1',
             apiKey: groqKey,
+            maxRetries: 0,
         });
 
         const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];

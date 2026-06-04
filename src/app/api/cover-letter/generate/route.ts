@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
 import * as Sentry from '@sentry/nextjs'
+import { getActiveModels } from '@/lib/ai/models-resolver'
 
 export const maxDuration = 60
 
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
         const openai = new OpenAI({
             baseURL: 'https://openrouter.ai/api/v1',
             apiKey: apiKey,
+            maxRetries: 0, // Disable automatic SDK retries to prevent blocking delays on 429
             defaultHeaders: {
                 'HTTP-Referer': 'https://onlyremote.jobs', // Optional
                 'X-Title': 'Only Remote', // Optional
@@ -97,24 +99,22 @@ export async function POST(req: Request) {
         Output ONLY the body of the letter. Do not include "Subject:" line or markdown formatting like **bold**.
         `
 
-        // Use environment variable if it exists (e.g., "model1:free,model2:free")
-        const envModels = process.env.OPENROUTER_MODELS?.split(',').map(m => m.trim())
+        const envModels = await getActiveModels()
         
-        const models = (envModels && envModels.length > 0) ? envModels : [
-            'google/gemma-3-27b-it:free',                    // Successor to Gemma 2. Newest & Smartest.
-            'meta-llama/llama-3.3-70b-instruct:free',        // Most popular, best for "human" writing.
-            'nousresearch/hermes-3-405b-instruct:free',      // Massive model for high-quality logic.
-            'google/gemma-3-12b-it:free',                   // Fast & efficient backup.
-            'meta-llama/llama-3.2-3b-instruct:free',         // Lightweight "emergency" fallback.
-        ]
-
         // Load Balancer: Shuffle the list to spread rate limit usage across models
-        const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+        const shuffledModels = [...envModels].sort(() => Math.random() - 0.5);
 
         let content = ''
         let lastError = null
+        let attempts = 0
+        const maxOpenRouterAttempts = 2
 
         for (const model of shuffledModels) {
+            if (attempts >= maxOpenRouterAttempts) {
+                console.log(`[Cover Letter] Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early to save UX.`)
+                break
+            }
+            attempts++
             try {
                 console.log(`Attempting to generate cover letter with model: ${model}`)
                 const completion = await openai.chat.completions.create({
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
                         { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                         { role: 'user', content: prompt },
                     ],
-                }, { timeout: 15000 }) // 15s timeout - better to fail fast than make user wait 60s for a hung model
+                }, { timeout: 8000 }) // 8s timeout - better to fail fast than make user wait 60s for a hung model
 
                 content = completion.choices[0]?.message?.content || ''
                 if (content) break // Success

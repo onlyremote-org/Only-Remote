@@ -175,7 +175,8 @@ async function main() {
             const { OpenAI } = require('openai')
             const groqClient = new OpenAI({
                 baseURL: 'https://api.groq.com/openai/v1',
-                apiKey: groqKey
+                apiKey: groqKey,
+                maxRetries: 0,
             })
 
             // 6. Request AI Mapping
@@ -183,7 +184,8 @@ async function main() {
             if (formFields.length > 0) {
                 const aiClient = new OpenAI({
                     baseURL: 'https://openrouter.ai/api/v1',
-                    apiKey: openRouterKey
+                    apiKey: openRouterKey,
+                    maxRetries: 0,
                 })
 
                 const prompt = `You are filling out a job application. Provide the exact string values to input into the following form fields based ONLY on the candidate's profile.
@@ -212,7 +214,7 @@ JSON OUTPUT ONLY:`
                         model: 'google/gemma-3-27b-it:free',
                         messages: [{ role: 'user', content: prompt }],
                         response_format: { type: 'json_object' }
-                    })
+                    }, { timeout: 8000 })
                     
                     const content = response.choices[0].message.content || '{}'
                     // Clean up markdown block if present

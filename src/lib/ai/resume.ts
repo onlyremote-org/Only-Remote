@@ -1,4 +1,21 @@
 import { aiClient } from './client'
+import { getActiveModels } from './models-resolver'
+import Groq from 'groq-sdk'
+
+async function tryGroqFallback(prompt: string): Promise<ResumeAnalysis> {
+    const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG
+    if (!groqKey) throw new Error('No Groq key available')
+    const groq = new Groq({ apiKey: groqKey, maxRetries: 0 })
+    const completion = await groq.chat.completions.create({
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+            { role: 'system', content: 'You are a helpful AI assistant that analyzes resumes and outputs JSON.' },
+            { role: 'user', content: prompt }
+        ],
+        response_format: { type: 'json_object' }
+    })
+    return JSON.parse(completion.choices[0].message.content || '{}') as ResumeAnalysis
+}
 
 export interface ResumeAnalysis {
     summary: string
@@ -27,11 +44,10 @@ Provide the output in the following JSON format ONLY:
 }
 `
 
-        const models = [
-            'google/gemini-2.0-flash-exp:free',
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'mistralai/mistral-7b-instruct:free',
-        ]
+        const activeModels = await getActiveModels()
+        // Load Balancer: Shuffle and limit to 2 OpenRouter attempts
+        const shuffledModels = [...activeModels].sort(() => Math.random() - 0.5)
+        const models = shuffledModels.slice(0, 2)
 
         let content = ''
         let lastError = null
@@ -46,7 +62,7 @@ Provide the output in the following JSON format ONLY:
                         { role: 'user', content: prompt },
                     ],
                     response_format: { type: 'json_object' },
-                })
+                }, { timeout: 8000 })
 
                 content = completion.choices[0].message.content || ''
                 if (content) break // Success
@@ -58,7 +74,8 @@ Provide the output in the following JSON format ONLY:
         }
 
         if (!content) {
-            throw lastError || new Error('All models failed to analyze resume')
+            console.log('[Resume Analysis] OpenRouter failed. Falling back to Groq...')
+            return await tryGroqFallback(prompt)
         }
 
         const result = JSON.parse(content) as ResumeAnalysis

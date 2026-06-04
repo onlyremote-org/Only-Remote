@@ -1,5 +1,6 @@
 import { aiClient } from '@/lib/ai/client'
 import OpenAI from 'openai'
+import { getActiveModels } from '@/lib/ai/models-resolver'
 
 export interface ATSQuestion {
     id: string
@@ -78,17 +79,41 @@ OUTPUT FORMAT (JSON map of ID to Answer):
   "question_multi": ["Option A", "Option C"]
 }`
 
+    let content = ''
+    
     try {
-        const response = await aiClient.chat.completions.create({
-            model: 'google/gemma-3-27b-it:free', // Fast model for JSON tasks
-            messages: [
-                { role: 'system', content: 'You fill out job application forms. Output valid JSON ONLY.' },
-                { role: 'user', content: prompt }
-            ],
-            response_format: { type: 'json_object' }
-        })
+        const models = await getActiveModels()
+        const shuffledModels = [...models].sort(() => Math.random() - 0.5)
+        
+        let attempts = 0
+        const maxOpenRouterAttempts = 2
 
-        const content = response.choices[0].message.content || '{}'
+        for (const model of shuffledModels) {
+            if (attempts >= maxOpenRouterAttempts) {
+                console.log(`[Question Solver] Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early.`);
+                break;
+            }
+            attempts++
+            try {
+                const response = await aiClient.chat.completions.create({
+                    model: model,
+                    messages: [
+                        { role: 'system', content: 'You fill out job application forms. Output valid JSON ONLY.' },
+                        { role: 'user', content: prompt }
+                    ],
+                    response_format: { type: 'json_object' }
+                }, { timeout: 8000 })
+                content = response.choices[0].message.content || '{}'
+                if (content && content !== '{}') break
+            } catch (err) {
+                console.warn(`[Question Solver] OpenRouter failed with model ${model}:`, err)
+            }
+        }
+        
+        if (!content || content === '{}') {
+            throw new Error('All OpenRouter models failed to solve questions')
+        }
+
         return JSON.parse(content)
     } catch (error) {
         console.error('[Question Solver] AI failed to solve questions:', error)
@@ -98,6 +123,7 @@ OUTPUT FORMAT (JSON map of ID to Answer):
             const groqClient = new OpenAI({
                 baseURL: 'https://api.groq.com/openai/v1',
                 apiKey: process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG,
+                maxRetries: 0,
             })
             const groqRes = await groqClient.chat.completions.create({
                 model: 'llama-3.1-8b-instant',

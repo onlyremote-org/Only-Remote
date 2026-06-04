@@ -41,6 +41,11 @@ export function PricingTable() {
                             <span className="text-4xl font-bold tracking-tight text-foreground">{tier.priceLabel}</span>
                             <span className="text-sm font-semibold leading-6 text-muted-foreground">{tier.subLabel}</span>
                         </div>
+                        {(tier as any).billingDetail && (
+                            <p className="text-xs text-muted-foreground">
+                                {(tier as any).billingDetail}
+                            </p>
+                        )}
                         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                         {(tier as any).savingsLabel && (
                             <p className="text-xs font-bold text-primary mt-1">

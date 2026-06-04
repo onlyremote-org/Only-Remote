@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Calendar, Clock, User, ChevronLeft, Share2 } from 'lucide-react'
 import { Metadata } from 'next'
+import BlogImage from '@/components/blog/BlogImage'
 
 interface PostPageProps {
     params: {
@@ -92,7 +93,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
 
                     {post.featured_image && (
                         <div className="relative aspect-[21/9] w-full overflow-hidden rounded-3xl mb-12 shadow-2xl">
-                            <Image 
+                            <BlogImage 
                                 src={post.featured_image} 
                                 alt={post.title} 
                                 fill

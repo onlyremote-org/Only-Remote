@@ -130,31 +130,22 @@ export default async function JobsPage(props: { searchParams: Promise<{ [key: st
     return (
         <JobsSidebarLayout user={user}>
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
-                <div className="text-center mb-12">
-                    <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                        Find Your Next <span className="text-primary">Remote</span> Role
-                    </h2>
-                    <p className="mt-4 text-lg leading-8 text-muted-foreground">
-                        {userPreferences.length > 0 && !q ? (
-                            <span>
-                                Recommended for you based on your preferences: {' '}
-                                {userPreferences.map((pref, index) => (
-                                    <span key={pref}>
-                                        <Link
-                                            href="/dashboard/preferences"
-                                            className="font-medium text-primary hover:underline hover:text-primary/80 transition-colors"
-                                        >
-                                            {pref}
-                                        </Link>
-                                        {index < userPreferences.length - 1 && ', '}
-                                    </span>
-                                ))}
+                {userPreferences.length > 0 && !q && (
+                    <div className="mb-6 text-sm text-muted-foreground bg-primary/5 border border-primary/10 rounded-lg p-3 inline-block">
+                        Recommended for you based on your preferences:{' '}
+                        {userPreferences.map((pref, index) => (
+                            <span key={pref}>
+                                <Link
+                                    href="/dashboard/preferences"
+                                    className="font-medium text-primary hover:underline transition-colors"
+                                >
+                                    {pref}
+                                </Link>
+                                {index < userPreferences.length - 1 && ', '}
                             </span>
-                        ) : (
-                            "Curated remote jobs from the best sources across the web."
-                        )}
-                    </p>
-                </div>
+                        ))}
+                    </div>
+                )}
 
                 <Suspense fallback={<div className="h-20 bg-card/50 animate-pulse rounded-xl mb-8" />}>
                     <JobsFilter />

@@ -8,12 +8,13 @@ const tiers = [
         name: 'Free',
         id: 'free',
         priceLabel: '$0',
+        priceSub: '/mo',
         description: 'The essentials to find your next remote role.',
         features: [
             'Access to all remote jobs',
             'H1B Visa sponsorship filtering',
-            'Limited AI Resume Scans (1/mo)',
-            'Limited AI Cover Letters (1/mo)',
+            '1 AI Resume Scan / month',
+            '1 AI Cover Letter / month',
         ],
     },
     {
@@ -21,14 +22,16 @@ const tiers = [
         id: 'pro_quarterly',
         permalink: 'uyuakn',
         priceLabel: '$15.99',
-        priceSub: '/3mo',
-        description: 'Most popular for job seekers.',
+        priceSub: '/quarter',
+        billingDetail: 'Only 18¢/day',
+        description: 'Most popular for active job seekers.',
         features: [
             'Everything in Free',
-            'Unlimited AI Resume Scans',
-            'Unlimited AI Cover Letters',
-            'AI Job Matching Scores',
-            'Priority Support',
+            '⚡ Unlimited AI Resume Scans',
+            '⚡ Unlimited AI Cover Letters',
+            '🎯 AI Job Matching Scores',
+            '🚀 Priority Support',
+            'Cancel anytime',
         ],
     },
     {
@@ -36,12 +39,14 @@ const tiers = [
         id: 'pro_annual',
         permalink: 'gorgpm',
         priceLabel: '$59.99',
-        priceSub: '/yr',
-        description: 'Best value for long-term growth.',
+        priceSub: '/year',
+        billingDetail: 'Only 16¢/day',
+        description: 'Best value for continuous career growth.',
         features: [
             'Everything in Quarterly',
+            '💼 12 months of career tracking',
+            '🔒 Lock in lowest rate (16¢/day)',
             'Best value all year round',
-            'Unlimited access all year',
         ],
     },
 ]
@@ -124,6 +129,11 @@ export default async function SubscriptionPage() {
                                     <span className="text-3xl font-bold tracking-tight text-foreground">{tier.priceLabel}</span>
                                     <span className="text-xs font-semibold leading-6 text-muted-foreground">{tier.priceSub}</span>
                                 </p>
+                                {(tier as any).billingDetail && (
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                                        {(tier as any).billingDetail}
+                                    </p>
+                                )}
                                 <ul role="list" className="mt-6 space-y-2 text-xs leading-5 text-muted-foreground flex-grow">
                                     {tier.features.map((feature) => (
                                         <li key={feature} className="flex gap-x-2">

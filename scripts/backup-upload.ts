@@ -32,11 +32,74 @@ function getCleanContent(filePath: string): string {
         ? zlib.gunzipSync(fileBuffer).toString('utf-8')
         : fileBuffer.toString('utf-8')
         
-    return decompressed
-        .split('\n')
-        .map(line => line.trim())
-        .filter(line => line.length > 0 && !line.startsWith('--'))
-        .join('\n')
+    const lines = decompressed.split('\n')
+    const outLines: string[] = []
+    
+    let inCopyBlock = false
+    let currentTable = ''
+
+    // Tables that change frequently but don't represent meaningful data changes
+    const volatileTables = new Set([
+        'auth.sessions',
+        'auth.refresh_tokens',
+        'auth.flow_state',
+        'auth.mfa_amr_claims',
+        'auth.audit_log_entries'
+    ])
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim()
+        
+        // Skip empty lines and comments
+        if (line.length === 0 || line.startsWith('--')) {
+            continue
+        }
+        
+        // Strip volatile tokens
+        if (line.startsWith('\\restrict') || line.startsWith('\\unrestrict')) {
+            continue
+        }
+
+        // Handle COPY block start
+        if (line.startsWith('COPY ')) {
+            inCopyBlock = true
+            const parts = line.split(' ')
+            if (parts.length > 1) {
+                currentTable = parts[1]
+            }
+        }
+        
+        // Filter volatile tables' copy blocks
+        if (inCopyBlock && volatileTables.has(currentTable)) {
+            if (line === '\\.') {
+                inCopyBlock = false
+                currentTable = ''
+            }
+            continue
+        }
+
+        // Filter self-referential storage.objects rows
+        if (inCopyBlock && currentTable === 'storage.objects') {
+            if (line.includes('database-backups') && line.includes('backup_')) {
+                continue
+            }
+        }
+        
+        // Handle COPY block end for non-volatile tables
+        if (inCopyBlock && line === '\\.') {
+            inCopyBlock = false
+            currentTable = ''
+        }
+
+        // Filter volatile sequences
+        if (line.startsWith("SELECT pg_catalog.setval('auth.")) {
+            continue
+        }
+
+        outLines.push(line)
+    }
+    
+    return outLines.join('\n')
 }
 
 async function uploadBackup() {

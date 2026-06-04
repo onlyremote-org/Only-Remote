@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { BlogPost } from '@/lib/blog/types'
 import Link from 'next/link'
 import { Calendar, Clock, User, ArrowRight } from 'lucide-react'
+import BlogImage from '@/components/blog/BlogImage'
 
 export const metadata = {
     title: 'Blog | Only Remote Insights',
@@ -52,8 +53,7 @@ export default async function BlogPage() {
                             >
                                 <div className="aspect-[16/9] w-full overflow-hidden bg-muted">
                                     {post.featured_image ? (
-                                        /* eslint-disable-next-line @next/next/no-img-element */
-                                        <img 
+                                        <BlogImage 
                                             src={post.featured_image} 
                                             alt={post.title} 
                                             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"

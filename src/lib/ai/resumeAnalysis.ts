@@ -2,6 +2,7 @@ import { aiClient } from './client'
 import { ResumeAnalysisResponse } from './types'
 import * as Sentry from '@sentry/nextjs'
 import OpenAI from 'openai'
+import { getActiveModels } from './models-resolver'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
   // Safety First: Redact PII before sending to AI
@@ -9,14 +10,9 @@ export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAna
 
   // Use comma-separated list from env if available
   const envModels = process.env.OPENROUTER_RESUME_MODELS?.split(',').map(m => m.trim())
+  const activeModels = await getActiveModels()
 
-  const models = (envModels && envModels.length > 0) ? envModels : [
-    process.env.OPENROUTER_RESUME_MODEL || 'google/gemma-3-27b-it:free', // Successor to Gemma 2. Newest & Smartest.
-    'meta-llama/llama-3.3-70b-instruct:free',        // Most popular, best for structure.
-    'nousresearch/hermes-3-405b-instruct:free',      // High-quality frontier model.
-    'google/gemma-3-12b-it:free',                   // Fast backup.
-    'meta-llama/llama-3.2-3b-instruct:free',         // Final emergency fallback.
-  ]
+  const models = (envModels && envModels.length > 0) ? envModels : activeModels
 
   const prompt = `
 You are an expert, merciless ATS (Applicant Tracking System) resume auditor and career coach.
@@ -78,12 +74,19 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
 - Use active voice and metrics.
 `
 
-  // Load Balancer: Shuffle the list or pick a random starting point to spread rate limits
-  const shuffledModels = [...models].sort(() => Math.random() - 0.5);
+  // Try models in order of priority (no random shuffle to ensure fastest first)
+  const prioritizedModels = [...models];
 
   let lastError: Error | null = null
+  let attempts = 0
+  const maxOpenRouterAttempts = 2
 
-  for (const model of shuffledModels) {
+  for (const model of prioritizedModels) {
+    if (attempts >= maxOpenRouterAttempts) {
+      console.log(`Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early to save UX.`)
+      break
+    }
+    attempts++
     try {
       console.log(`Attempting analysis with model: ${model}`)
 
@@ -97,7 +100,7 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
         ],
         max_tokens: 3000,
         response_format: { type: 'json_object' },
-      }, { timeout: 25000 }) // 25s limit - don't let a hanging model kill the UX
+      }, { timeout: 8000 }) // 8s limit - don't let a hanging model kill the UX
 
       console.log(`OpenRouter Response (${model}):`, JSON.stringify(completion, null, 2))
 

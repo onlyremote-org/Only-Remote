@@ -1,4 +1,5 @@
 import { aiClient } from './client'
+import { getActiveModels } from './models-resolver'
 
 export interface JobMatchResult {
     score: number       // 0-100
@@ -138,14 +139,6 @@ Output JSON ONLY as an array:
 
 // ─── Internal AI Call Helpers ────────────────────────────────────
 
-const MODELS = [
-    'google/gemma-3-27b-it:free',
-    'meta-llama/llama-3.3-70b-instruct:free',
-    'nousresearch/hermes-3-405b-instruct:free',
-    'google/gemma-3-12b-it:free',
-    'meta-llama/llama-3.2-3b-instruct:free',
-]
-
 import OpenAI from 'openai'
 
 async function tryGroqDirect(prompt: string, isBatch: boolean): Promise<any> {
@@ -188,8 +181,16 @@ async function delay(ms: number) {
 
 async function callAIForMatch(prompt: string): Promise<JobMatchResult> {
     let lastError = null
+    let attempts = 0
+    const maxOpenRouterAttempts = 2
+    const models = await getActiveModels()
 
-    for (const model of MODELS) {
+    for (const model of models) {
+        if (attempts >= maxOpenRouterAttempts) {
+            console.log(`[Job Matcher] Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early to save UX.`)
+            break
+        }
+        attempts++
         try {
             const completion = await aiClient.chat.completions.create({
                 model,
@@ -198,7 +199,7 @@ async function callAIForMatch(prompt: string): Promise<JobMatchResult> {
                     { role: 'user', content: prompt },
                 ],
                 response_format: { type: 'json_object' },
-            })
+            }, { timeout: 8000 })
 
             const content = completion.choices[0].message.content || ''
             if (!content) continue
@@ -228,8 +229,16 @@ async function callAIForMatch(prompt: string): Promise<JobMatchResult> {
 
 async function callAIForBatchMatch(prompt: string): Promise<Array<{ index: number; score: number; reason: string }>> {
     let lastError = null
+    let attempts = 0
+    const maxOpenRouterAttempts = 2
+    const models = await getActiveModels()
 
-    for (const model of MODELS) {
+    for (const model of models) {
+        if (attempts >= maxOpenRouterAttempts) {
+            console.log(`[Job Matcher] Reached max OpenRouter batch attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early to save UX.`)
+            break
+        }
+        attempts++
         try {
             const completion = await aiClient.chat.completions.create({
                 model,
@@ -238,7 +247,7 @@ async function callAIForBatchMatch(prompt: string): Promise<Array<{ index: numbe
                     { role: 'user', content: prompt },
                 ],
                 response_format: { type: 'json_object' },
-            })
+            }, { timeout: 8000 })
 
             const content = completion.choices[0].message.content || ''
             if (!content) continue

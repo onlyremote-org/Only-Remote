@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useActionState } from 'react'
 import { completeOnboarding } from './actions'
-import { Check, Upload, ArrowRight, Loader2 } from 'lucide-react'
+import { Check, Upload, ArrowRight, Loader2, Sparkles, X } from 'lucide-react'
 
 const JOB_PREFERENCES = [
     'Frontend Developer',
@@ -31,9 +31,12 @@ export default function OnboardingPage() {
     const [resumeFile, setResumeFile] = useState<File | null>(null)
     const [scanError, setScanError] = useState<string>('')
     const [emailNotifications, setEmailNotifications] = useState(true)
+    const formRef = useRef<HTMLFormElement>(null)
 
     // Form state for final submission
     const [state, formAction, isPending] = useActionState(completeOnboarding, { error: '' })
+
+
 
     const handlePreferenceToggle = (pref: string) => {
         setSelectedPreferences(prev =>
@@ -139,7 +142,7 @@ export default function OnboardingPage() {
                 </div>
 
                 <div className="bg-card border border-white/5 shadow-2xl rounded-xl p-8">
-                    <form action={formAction}>
+                    <form ref={formRef} action={formAction}>
                         {/* Hidden inputs for multi-step data */}
                         <input type="hidden" name="preferences" value={JSON.stringify(selectedPreferences)} />
                         <input type="hidden" name="plan" value={selectedPlan === 'free' ? 'free' : 'pro'} />
@@ -506,10 +509,12 @@ export default function OnboardingPage() {
                                     >
                                         <h3 className="font-semibold text-foreground">Free</h3>
                                         <p className="text-2xl font-bold text-foreground mt-2">$0<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
+                                        <p className="text-[10px] text-muted-foreground mt-1">Starter access</p>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Access to all jobs</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Resume Scan (1/mo)</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Cover Letter (1/mo)</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Access to all remote jobs</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> H1B Visa sponsorship filter</li>
+                                            <li className="flex items-center text-amber-400"><Check className="w-3 h-3 mr-2 text-amber-400" /> 1 AI Resume Scan / mo (runs out fast)</li>
+                                            <li className="flex items-center text-amber-400"><Check className="w-3 h-3 mr-2 text-amber-400" /> 1 AI Cover Letter / mo</li>
                                         </ul>
                                     </div>
 
@@ -525,12 +530,15 @@ export default function OnboardingPage() {
                                             <span className="bg-primary text-primary-foreground text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold">Most Popular</span>
                                         </div>
                                         <div className="mt-2">
-                                            <p className="text-2xl font-bold text-foreground">$15.99<span className="text-sm font-normal text-muted-foreground">/3mo</span></p>
-                                            <p className="text-[10px] text-primary font-bold mt-1">Saves 6% over Monthly</p>
+                                            <p className="text-2xl font-bold text-foreground">$15.99<span className="text-sm font-normal text-muted-foreground">/quarter</span></p>
+                                            <p className="text-[10px] text-muted-foreground mt-1">Only 18¢/day</p>
+                                            <p className="text-[9px] text-primary font-bold mt-1">✨ Cheaper than a cup of coffee!</p>
                                         </div>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Perfect for one cycle</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Full AI Suite Access</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> ⚡ Unlimited Resume Scans</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> ⚡ Unlimited Cover Letters</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> 🎯 AI Job Match Scores</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> 🚀 Priority Support</li>
                                         </ul>
                                     </div>
 
@@ -546,12 +554,15 @@ export default function OnboardingPage() {
                                             <span className="bg-emerald-500 text-white text-[8px] px-1.5 py-0.5 rounded-full uppercase font-bold">Best Value</span>
                                         </div>
                                         <div className="mt-2">
-                                            <p className="text-2xl font-bold text-foreground">$59.99<span className="text-sm font-normal text-muted-foreground">/yr</span></p>
-                                            <p className="text-[10px] text-emerald-400 font-bold mt-1">Saves 17%</p>
+                                            <p className="text-2xl font-bold text-foreground">$59.99<span className="text-sm font-normal text-muted-foreground">/year</span></p>
+                                            <p className="text-[10px] text-muted-foreground mt-1">Only 16¢/day</p>
+                                            <p className="text-[9px] text-emerald-400 font-bold mt-1">✨ 16¢/day to maximize your remote career opportunities</p>
                                         </div>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Long-term Career Boost</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Best Price Guaranteed</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> 💼 12 mos of career tracking</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> 🔒 Lock in lowest rate (16¢/day)</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> ⚡ Unlimited AI Suite Access</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> 🚀 Priority Support</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -596,6 +607,8 @@ export default function OnboardingPage() {
                     </form>
                 </div >
             </div >
+
+
         </div >
     )
 }

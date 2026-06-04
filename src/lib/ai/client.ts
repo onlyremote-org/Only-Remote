@@ -9,6 +9,7 @@ if (!apiKey) {
 export const aiClient = new OpenAI({
     baseURL: 'https://openrouter.ai/api/v1',
     apiKey: apiKey || 'dummy-key-for-build',
+    maxRetries: 0, // Disable automatic retries to failover fast to other models/Groq
     defaultHeaders: {
         'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
         'X-Title': 'Only Remote',
