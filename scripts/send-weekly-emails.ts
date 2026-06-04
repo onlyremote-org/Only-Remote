@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { fetchAggregatedJobs } from '../src/lib/jobs/aggregate';
+import { sendSmartEmail } from '../src/lib/email';
 
 // --- Type Definitions ---
 interface Job {
@@ -20,12 +22,14 @@ interface User {
 // --- Configuration ---
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const BREVO_API_KEY = process.env.BREVO_API_KEY!;
+const BREVO_API_KEY = process.env.BREVO_API_KEY;
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
+const RESEND_API_KEY2 = process.env.RESEND_API_KEY2;
 const SENDER_EMAIL = process.env.NEXT_PUBLIC_Support_Email || 'noreply@onlyremote.org';
 const SENDER_NAME = 'Only Remote';
 
-if (!SUPABASE_URL || !SUPABASE_KEY || !BREVO_API_KEY) {
-    console.error('Missing required environment variables.');
+if (!SUPABASE_URL || !SUPABASE_KEY || (!BREVO_API_KEY && !RESEND_API_KEY && !RESEND_API_KEY2)) {
+    console.error('Missing required environment variables: SUPABASE_URL, SUPABASE_KEY, and at least one email provider key (BREVO_API_KEY, RESEND_API_KEY, or RESEND_API_KEY2).');
     process.exit(1);
 }
 
@@ -39,27 +43,18 @@ const actionArg = args.find(a => a.startsWith('--action='))?.split('=')[1] || 's
 const tierArg = args.find(a => a.startsWith('--tier='))?.split('=')[1];
 
 // --- Helper Functions ---
-async function sendBrevoEmail(toEmail: string, toName: string, subject: string, htmlContent: string) {
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-            'accept': 'application/json',
-            'api-key': BREVO_API_KEY,
-            'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-            sender: { name: SENDER_NAME, email: SENDER_EMAIL },
-            to: [{ email: toEmail, name: toName }],
-            subject: subject,
-            htmlContent: htmlContent,
-        }),
+async function sendEmailWrapper(toEmail: string, toName: string, subject: string, htmlContent: string) {
+    const result = await sendSmartEmail({
+        to: [{ email: toEmail, name: toName }],
+        subject,
+        html: htmlContent,
+        sender: { name: SENDER_NAME, email: SENDER_EMAIL }
     });
 
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`Brevo API Error: ${JSON.stringify(error)}`);
+    if (!result.success) {
+        throw new Error(`Email send failed: ${result.error instanceof Error ? result.error.message : JSON.stringify(result.error)}`);
     }
-    return response.json();
+    return result.data;
 }
 
 function filterJobsForUser(jobs: Job[], preferences: string[]): Job[] {
@@ -229,7 +224,7 @@ async function handleSend() {
                 const emailHtml = generateHtml(firstName, finalJobs, isPro);
                 const subject = isPro ? `🎯 10 New Remote Jobs for You` : `🚀 Top 10 Remote Jobs for You`;
 
-                await sendBrevoEmail(user.email, user.full_name || firstName, subject, emailHtml);
+                await sendEmailWrapper(user.email, user.full_name || firstName, subject, emailHtml);
                 return true;
             } catch (err) {
                 console.error(`[Email Script] Failed to send to ${user.email}:`, err);
@@ -241,12 +236,103 @@ async function handleSend() {
     console.log(`[Email Script] Completed! Sent ${sentCount} emails.`);
 }
 
+// --- Action: Fetch ---
+async function handleFetch() {
+    console.log('[Fetch] Starting Weekly Job Fetch...');
+    try {
+        // Fetch 300 to ensure we get enough new ones
+        const { jobs } = await fetchAggregatedJobs({ limit: 300 });
+        console.log(`[Fetch] Fetched ${jobs.length} jobs from APIs.`);
+
+        const validJobs = jobs.filter(job => job.title && job.apply_url && job.id);
+        if (validJobs.length === 0) {
+            console.log('[Fetch] No valid jobs found to insert.');
+            return;
+        }
+
+        // 1. Insert into main jobs table
+        const mainDbJobs = validJobs.map(job => ({
+            external_id: job.id,
+            title: job.title,
+            company_name: job.company,
+            company_logo: job.company_logo || null,
+            location: job.location || 'Remote',
+            salary_range: job.salary || null,
+            description: job.description_snippet || 'No description available.',
+            apply_url: job.apply_url,
+            tags: job.tags || [],
+            source: job.source || 'aggregator',
+            created_at: new Date().toISOString(),
+            is_featured: false,
+        }));
+
+        const { error: mainDbError } = await supabase
+            .from('jobs')
+            .upsert(mainDbJobs, {
+                onConflict: 'external_id',
+                ignoreDuplicates: false,
+            });
+
+        if (mainDbError) {
+            console.error('[Fetch] Error inserting into main jobs table:', mainDbError);
+        } else {
+            console.log(`[Fetch] Inserted/Updated ${mainDbJobs.length} jobs in main 'jobs' table.`);
+        }
+
+        // 2. Insert into weekly_digest_jobs queue
+        const weeklyJobs = validJobs.map(job => ({
+            external_id: job.id,
+            title: job.title,
+            company: job.company,
+            url: job.apply_url,
+            tags: job.tags || [],
+            logo_url: job.company_logo || null,
+            source: job.source || 'aggregator',
+            created_at: new Date().toISOString()
+        }));
+
+        const { error: weeklyError } = await supabase
+            .from('weekly_digest_jobs')
+            .upsert(weeklyJobs, {
+                onConflict: 'external_id',
+                ignoreDuplicates: false,
+            });
+
+        if (weeklyError) {
+            console.error('[Fetch] Error inserting into weekly_digest_jobs:', weeklyError);
+            throw weeklyError;
+        }
+        console.log(`[Fetch] Successfully processed ${weeklyJobs.length} jobs for weekly digest.`);
+
+        // 3. Cleanup Old Jobs (> 30 days)
+        const thirtyDaysAgo = new Date();
+        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+        const { error: deleteError } = await supabase
+            .from('weekly_digest_jobs')
+            .delete()
+            .lt('created_at', thirtyDaysAgo.toISOString());
+
+        if (deleteError) {
+            console.error('[Fetch] Error cleaning up old jobs:', deleteError);
+        } else {
+            console.log('[Fetch] Cleaned up jobs older than 30 days.');
+        }
+
+    } catch (error) {
+        console.error('[Fetch] Fatal error during fetch action:', error);
+        process.exit(1);
+    }
+}
+
 // --- Main Runner ---
 async function main() {
     if (actionArg === 'cleanup') {
         await handleCleanup();
     } else if (actionArg === 'send') {
         await handleSend();
+    } else if (actionArg === 'fetch') {
+        await handleFetch();
     } else {
         console.error(`Unknown action: ${actionArg}`);
         process.exit(1);

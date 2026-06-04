@@ -1,11 +1,11 @@
 import { aiClient } from './client'
 import { getActiveModels } from './models-resolver'
-import Groq from 'groq-sdk'
+import OpenAI from 'openai'
 
 async function tryGroqFallback(prompt: string): Promise<ResumeAnalysis> {
     const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG
     if (!groqKey) throw new Error('No Groq key available')
-    const groq = new Groq({ apiKey: groqKey, maxRetries: 0 })
+    const groq = new OpenAI({ apiKey: groqKey, baseURL: 'https://api.groq.com/openai/v1', maxRetries: 0 })
     const completion = await groq.chat.completions.create({
         model: 'llama-3.3-70b-versatile',
         messages: [

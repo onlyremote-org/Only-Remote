@@ -1,6 +1,7 @@
 import { Resend } from 'resend'
 
-let resend: Resend | null = null
+let resendPrimary: Resend | null = null
+let resendSecondary: Resend | null = null
 
 export interface EmailParams {
     to: string | { email: string; name?: string }[]
@@ -11,10 +12,18 @@ export interface EmailParams {
 
 /**
  * Unified Email Sender with Load Balancing and Failover
- * Alternates between Resend and Brevo to preserve limits.
+ * Alternates between primary Resend, secondary Resend, and Brevo to preserve limits.
  */
 export async function sendSmartEmail(params: EmailParams) {
-    const providers = ['resend', 'brevo']
+    const providers = []
+    if (process.env.RESEND_API_KEY) providers.push('resend_primary')
+    if (process.env.RESEND_API_KEY2) providers.push('resend_secondary')
+    if (process.env.BREVO_API_KEY) providers.push('brevo')
+
+    if (providers.length === 0) {
+        return { success: false, error: 'No email providers configured' }
+    }
+
     // Randomize starting provider to balance load
     const shuffledProviders = providers.sort(() => Math.random() - 0.5)
     
@@ -24,8 +33,12 @@ export async function sendSmartEmail(params: EmailParams) {
         try {
             console.log(`[Email] Attempting to send via ${provider}...`)
             
-            if (provider === 'resend') {
-                const result = await sendWithResend(params)
+            if (provider === 'resend_primary') {
+                const result = await sendWithResendPrimary(params)
+                if (result.success) return result
+                lastError = result.error
+            } else if (provider === 'resend_secondary') {
+                const result = await sendWithResendSecondary(params)
                 if (result.success) return result
                 lastError = result.error
             } else {
@@ -42,13 +55,13 @@ export async function sendSmartEmail(params: EmailParams) {
     return { success: false, error: lastError || 'All email providers failed' }
 }
 
-async function sendWithResend(params: EmailParams) {
+async function sendWithResendPrimary(params: EmailParams) {
     if (!process.env.RESEND_API_KEY) {
         return { success: false, error: 'Missing RESEND_API_KEY' }
     }
 
-    if (!resend) {
-        resend = new Resend(process.env.RESEND_API_KEY)
+    if (!resendPrimary) {
+        resendPrimary = new Resend(process.env.RESEND_API_KEY)
     }
 
     try {
@@ -56,7 +69,34 @@ async function sendWithResend(params: EmailParams) {
             ? params.to 
             : params.to.map(t => t.email).join(', ')
 
-        const data = await resend.emails.send({
+        const data = await resendPrimary.emails.send({
+            from: params.sender ? `${params.sender.name} <${params.sender.email}>` : 'Only Remote <no-reply@onlyremote.org>',
+            to: toEmail,
+            subject: params.subject,
+            html: params.html,
+        })
+
+        return { success: true, data }
+    } catch (error) {
+        return { success: false, error }
+    }
+}
+
+async function sendWithResendSecondary(params: EmailParams) {
+    if (!process.env.RESEND_API_KEY2) {
+        return { success: false, error: 'Missing RESEND_API_KEY2' }
+    }
+
+    if (!resendSecondary) {
+        resendSecondary = new Resend(process.env.RESEND_API_KEY2)
+    }
+
+    try {
+        const toEmail = typeof params.to === 'string' 
+            ? params.to 
+            : params.to.map(t => t.email).join(', ')
+
+        const data = await resendSecondary.emails.send({
             from: params.sender ? `${params.sender.name} <${params.sender.email}>` : 'Only Remote <no-reply@onlyremote.org>',
             to: toEmail,
             subject: params.subject,

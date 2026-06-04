@@ -574,7 +574,7 @@ export default function OnboardingPage() {
                                     </p>
                                 </div>
 
-                                {selectedPlan === 'pro' && (
+                                {(selectedPlan === 'pro_annual' || selectedPlan === 'pro_quarterly') && (
                                     <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 text-sm text-blue-200 text-center">
                                         <span className="font-semibold">Note:</span> When subscribing via Gumroad, please use the <strong>same email address</strong> you used for OnlyRemote.
                                     </div>

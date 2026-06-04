@@ -44,74 +44,51 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_API_KEY2: ${{ secrets.RESEND_API_KEY2 }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           # Use github.event_name to detect manual vs schedule
           EVENT="${{ github.event_name }}"
+          CRON_TRIGGER="${{ github.event.schedule }}"
           MANUAL_ACTION="${{ inputs.action_type }}"
           
-          # Get timestamp info
-          DOW=$(date +%u)
-          HOUR=$(date +%H)
-          MINUTE=$(date +%M)
-          
-          echo "Current Time: DoW=$DOW, Hour=$HOUR, Minute=$MINUTE"
+          echo "Event: $EVENT, Cron Trigger: $CRON_TRIGGER"
 
-          # LOGIC: SEQUENTIAL EXECUTION
-          
-          # 1. MONDAY (09:00 UTC) -> Fetch Jobs, THEN Send to Pro
-          if [ "$DOW" -eq 1 ] && [ "$HOUR" -eq 09 ]; then
-             echo "Running MONDAY sequence: Fetch -> Send Pro"
-             
-             # Step A: Fetch
-             echo "Triggering FETCH..."
-             HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
-             
-             if [ "$HTTP_CODE" -eq 200 ]; then
-                echo "Fetch Success (200). Proceeding to Send Pro..."
-                # Step B: Send Pro via local script
+          # 1. SCHEDULED EXECUTION
+          if [ "$EVENT" == "schedule" ]; then
+             if [ "$CRON_TRIGGER" == "0 9 * * 1" ]; then
+                echo "Running MONDAY sequence: Fetch -> Send Pro"
+                npx tsx scripts/send-weekly-emails.ts --action=fetch
                 npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
-             else
-                echo "Fetch Failed with status $HTTP_CODE. Aborting Send Pro."
-                exit 1
-             fi
-             exit 0
-          fi
-
-          # 2. WEDNESDAY (09:00 UTC) -> Send to Free
-          if [ "$DOW" -eq 3 ] && [ "$HOUR" -eq 09 ]; then
-             echo "Running WEDNESDAY sequence: Send Free"
-             npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
-             exit 0
-          fi
-
-          # 3. DAILY CLEANUP (00:00 UTC)
-          if [ "$HOUR" -eq 00 ]; then
-             echo "Running DAILY CLEANUP (Subscription Janitor)..."
-             npx tsx scripts/send-weekly-emails.ts --action=cleanup
-             exit 0
-          fi
-
-          # MANUAL OVERRIDE
-          if [ "$EVENT" == "workflow_dispatch" ]; then
-             echo "Manual trigger: $MANUAL_ACTION"
-             if [ "$MANUAL_ACTION" == "fetch" ]; then
-                curl --max-time 300 -X POST "https://onlyremote.org/api/cron/weekly-jobs/fetch" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-             fi
-             if [ "$MANUAL_ACTION" == "send-pro" ]; then
-                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
-             fi
-             if [ "$MANUAL_ACTION" == "send-free" ]; then
+             elif [ "$CRON_TRIGGER" == "0 9 * * 3" ]; then
+                echo "Running WEDNESDAY sequence: Send Free"
                 npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
-             fi
-             if [ "$MANUAL_ACTION" == "cleanup" ]; then
+             elif [ "$CRON_TRIGGER" == "0 0 * * *" ]; then
+                echo "Running DAILY CLEANUP (Subscription Janitor)..."
                 npx tsx scripts/send-weekly-emails.ts --action=cleanup
+             else
+                echo "Unknown schedule trigger: $CRON_TRIGGER"
              fi
-             if [ "$MANUAL_ACTION" == "ping" ]; then
+             exit 0
+          fi
+
+          # 2. MANUAL OVERRIDE (workflow_dispatch)
+          if [ "$EVENT" == "workflow_dispatch" ]; then
+             echo "Manual trigger action: $MANUAL_ACTION"
+             if [ "$MANUAL_ACTION" == "fetch" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=fetch
+             elif [ "$MANUAL_ACTION" == "send-pro" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=pro
+             elif [ "$MANUAL_ACTION" == "send-free" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=send --tier=free
+             elif [ "$MANUAL_ACTION" == "cleanup" ]; then
+                npx tsx scripts/send-weekly-emails.ts --action=cleanup
+             elif [ "$MANUAL_ACTION" == "ping" ]; then
                 curl --max-time 300 -I https://onlyremote.org
              fi
              exit 0
           fi
 
-          echo "No matching action for this time/trigger."
+          echo "No matching action executed."
 
