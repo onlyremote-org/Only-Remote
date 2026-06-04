@@ -24,12 +24,11 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
-const RESEND_API_KEY2 = process.env.RESEND_API_KEY2;
 const SENDER_EMAIL = process.env.NEXT_PUBLIC_Support_Email || 'noreply@onlyremote.org';
 const SENDER_NAME = 'Only Remote';
 
-if (!SUPABASE_URL || !SUPABASE_KEY || (!BREVO_API_KEY && !RESEND_API_KEY && !RESEND_API_KEY2)) {
-    console.error('Missing required environment variables: SUPABASE_URL, SUPABASE_KEY, and at least one email provider key (BREVO_API_KEY, RESEND_API_KEY, or RESEND_API_KEY2).');
+if (!SUPABASE_URL || !SUPABASE_KEY || (!BREVO_API_KEY && !RESEND_API_KEY)) {
+    console.error('Missing required environment variables: SUPABASE_URL, SUPABASE_KEY, and at least one email provider key (BREVO_API_KEY or RESEND_API_KEY).');
     process.exit(1);
 }
 
