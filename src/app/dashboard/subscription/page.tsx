@@ -12,23 +12,8 @@ const tiers = [
         features: [
             'Access to all remote jobs',
             'H1B Visa sponsorship filtering',
-            'Limited AI Resume Scans (3/mo)',
-            'Limited AI Cover Letters (3/mo)',
-        ],
-    },
-    {
-        name: 'Pro Monthly',
-        id: 'pro_monthly',
-        permalink: 'eajxq',
-        priceLabel: '$5.99',
-        priceSub: '/mo',
-        description: 'Premium features. Zero commitment.',
-        features: [
-            'Everything in Free',
-            'Unlimited AI Resume Scans',
-            'Unlimited AI Cover Letters',
-            'AI Job Matching Scores',
-            'Priority Support',
+            'Limited AI Resume Scans (1/mo)',
+            'Limited AI Cover Letters (1/mo)',
         ],
     },
     {
@@ -39,9 +24,11 @@ const tiers = [
         priceSub: '/3mo',
         description: 'Most popular for job seekers.',
         features: [
-            'Everything in Monthly',
-            'Saves 11% over monthly',
-            'Perfect for one search cycle',
+            'Everything in Free',
+            'Unlimited AI Resume Scans',
+            'Unlimited AI Cover Letters',
+            'AI Job Matching Scores',
+            'Priority Support',
         ],
     },
     {
@@ -53,7 +40,7 @@ const tiers = [
         description: 'Best value for long-term growth.',
         features: [
             'Everything in Quarterly',
-            'Saves 17% over monthly',
+            'Best value all year round',
             'Unlimited access all year',
         ],
     },
@@ -100,7 +87,7 @@ export default async function SubscriptionPage() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {tiers.map((tier) => {
                     // Normalize the tier identification
                     const currentPlan = profile?.subscription_plan || 'free'

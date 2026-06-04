@@ -27,7 +27,7 @@ export default function OnboardingPage() {
     const [scanResult, setScanResult] = useState<any>(null)
     const [isScanning, setIsScanning] = useState(false)
     const [fileName, setFileName] = useState('')
-    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro_monthly' | 'pro_quarterly' | 'pro_annual'>('pro_quarterly')
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro_quarterly' | 'pro_annual'>('pro_quarterly')
     const [resumeFile, setResumeFile] = useState<File | null>(null)
     const [scanError, setScanError] = useState<string>('')
     const [emailNotifications, setEmailNotifications] = useState(true)
@@ -147,9 +147,7 @@ export default function OnboardingPage() {
                             type="hidden" 
                             name="permalink" 
                             value={
-                                selectedPlan === 'pro_annual' ? 'gorgpm' : 
-                                selectedPlan === 'pro_quarterly' ? 'uyuakn' : 
-                                'eajxq'
+                                selectedPlan === 'pro_annual' ? 'gorgpm' : 'uyuakn'
                             } 
                         />
                         <input type="hidden" name="email_notifications" value={String(emailNotifications)} />
@@ -498,7 +496,7 @@ export default function OnboardingPage() {
                                     <p className="text-muted-foreground mt-2">Start with a 7-day free trial on Pro</p>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div
                                         onClick={() => setSelectedPlan('free')}
                                         className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col ${selectedPlan === 'free'
@@ -510,24 +508,8 @@ export default function OnboardingPage() {
                                         <p className="text-2xl font-bold text-foreground mt-2">$0<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
                                             <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Access to all jobs</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Resume Scan</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Cover Letter Generation</li>
-                                        </ul>
-                                    </div>
-
-                                    <div
-                                        onClick={() => setSelectedPlan('pro_monthly')}
-                                        className={`cursor-pointer rounded-xl border p-6 transition-all h-full flex flex-col ${selectedPlan === 'pro_monthly'
-                                            ? 'border-primary bg-primary/10 ring-1 ring-primary'
-                                            : 'border-white/10 hover:border-white/20'
-                                            }`}
-                                    >
-                                        <h3 className="font-semibold text-foreground">Pro Monthly</h3>
-                                        <p className="text-2xl font-bold text-foreground mt-2">$5.99<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
-                                        <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Everything in Free</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Unlimited AI Tools</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Priority Support</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Resume Scan (1/mo)</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Limited Cover Letter (1/mo)</li>
                                         </ul>
                                     </div>
 
@@ -544,7 +526,7 @@ export default function OnboardingPage() {
                                         </div>
                                         <div className="mt-2">
                                             <p className="text-2xl font-bold text-foreground">$15.99<span className="text-sm font-normal text-muted-foreground">/3mo</span></p>
-                                            <p className="text-[10px] text-primary font-bold mt-1">Saves 11%</p>
+                                            <p className="text-[10px] text-primary font-bold mt-1">Saves 6% over Monthly</p>
                                         </div>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
                                             <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Perfect for one cycle</li>
@@ -569,7 +551,7 @@ export default function OnboardingPage() {
                                         </div>
                                         <ul className="mt-4 space-y-2 text-[10px] text-muted-foreground flex-grow">
                                             <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Long-term Career Boost</li>
-                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Best Price Guranteed</li>
+                                            <li className="flex items-center"><Check className="w-3 h-3 mr-2 text-green-400" /> Best Price Guaranteed</li>
                                         </ul>
                                     </div>
                                 </div>

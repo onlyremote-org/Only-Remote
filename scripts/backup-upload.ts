@@ -107,6 +107,22 @@ async function uploadBackup() {
                 shouldUpload = false
             } else {
                 console.log(`[Backup Upload] 🟡 Database changes detected. Proceeding with upload.`)
+                const oldLines = oldContent.split('\n')
+                const newLines = newContent.split('\n')
+                console.log(`[Backup Upload] Difference analysis (Old: ${oldLines.length} lines, New: ${newLines.length} lines):`)
+                let diffCount = 0
+                for (let i = 0; i < Math.max(oldLines.length, newLines.length); i++) {
+                    if (oldLines[i] !== newLines[i]) {
+                        console.log(`Line ${i + 1} differs:`)
+                        console.log(`  Old: "${oldLines[i] !== undefined ? oldLines[i] : '<EOF>'}"`)
+                        console.log(`  New: "${newLines[i] !== undefined ? newLines[i] : '<EOF>'}"`)
+                        diffCount++
+                        if (diffCount >= 10) {
+                            console.log(`... and more differences.`)
+                            break
+                        }
+                    }
+                }
             }
         }
     } else {
