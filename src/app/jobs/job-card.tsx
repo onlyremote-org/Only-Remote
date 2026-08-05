@@ -136,7 +136,7 @@ export function JobCard({ job, isSaved: initialSaved = false, userName = '', mat
 
             <div className="mt-auto pt-4 border-t border-border flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{new Date(job.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                    <span>{new Date(job.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
                     <span>•</span>
                     <span>via {job.source}</span>
                 </div>
