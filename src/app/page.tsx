@@ -6,7 +6,6 @@ import { BenefitsSection } from '@/components/landing/BenefitsSection'
 import { PricingTable } from '@/components/landing/PricingTable'
 import { TrustBar } from '@/components/landing/TrustBar'
 import { FAQSection } from '@/components/landing/FAQSection'
-import { AskAISection } from '@/components/landing/AskAISection'
 import { Suspense } from 'react'
 
 export default async function Home(props: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
@@ -110,9 +109,6 @@ export default async function Home(props: { searchParams: Promise<{ [key: string
         <div className="border-t border-border/30">
             <FAQSection />
         </div>
-
-        {/* Ask AI Section */}
-        <AskAISection />
       </div>
     </div>
   )

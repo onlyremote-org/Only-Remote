@@ -207,12 +207,10 @@ export async function signInWithGoogle() {
     })
 
     if (error) {
-        redirect('/login?error=Could not authenticate with Google')
+        return { error: 'Could not authenticate with Google' }
     }
 
-    if (data.url) {
-        redirect(data.url)
-    }
+    return { url: data.url }
 }
 
 export async function signInWithLinkedIn() {
@@ -225,10 +223,8 @@ export async function signInWithLinkedIn() {
     })
 
     if (error) {
-        redirect('/login?error=Could not authenticate with LinkedIn')
+        return { error: 'Could not authenticate with LinkedIn' }
     }
 
-    if (data.url) {
-        redirect(data.url)
-    }
+    return { url: data.url }
 }

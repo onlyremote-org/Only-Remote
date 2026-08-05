@@ -78,7 +78,7 @@ function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
             <div style="margin-bottom: 16px;">
                  ${(job.tags || []).slice(0, 3).map((tag: string) => `<span style="display: inline-block; margin-right: 8px; font-size: 12px; color: #6b7280; background: #f9fafb; padding: 2px 6px; border-radius: 4px; border: 1px solid #e5e7eb;">${tag}</span>`).join('')}
             </div>
-            <a href="${job.url}?source=weekly_email" style="display: inline-block; background-color: #000000; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500;">Apply Now</a>
+            <a href="${job.url}" style="display: inline-block; background-color: #000000; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500;">Apply Now</a>
         </div>
     `).join('');
 
@@ -125,23 +125,46 @@ async function handleCleanup() {
     console.log('[Janitor] Starting subscription cleanup check...');
     const now = new Date().toISOString();
 
+    // 1. Fetch profiles where subscription period has passed
     const { data: expiredUsers, error: fetchError } = await supabase
         .from('profiles')
         .select('id, email, subscription_period_end')
-        .eq('subscription_tier', 'pro')
+        .or('subscription_tier.eq.pro,is_premium.eq.true')
+        .not('subscription_period_end', 'is', null)
         .lt('subscription_period_end', now);
 
     if (fetchError) {
         console.error('[Janitor] Error fetching expired users:', fetchError);
+    }
+
+    // 2. Fetch profiles in a desynchronized state (free tier with is_premium=true and no period end)
+    const { data: desyncedUsers, error: desyncError } = await supabase
+        .from('profiles')
+        .select('id, email, subscription_period_end')
+        .eq('subscription_tier', 'free')
+        .eq('is_premium', true)
+        .is('subscription_period_end', null);
+
+    if (desyncError) {
+        console.error('[Janitor] Error fetching desynced users:', desyncError);
+    }
+
+    const allUsersToDowngrade = [
+        ...(expiredUsers || []),
+        ...(desyncedUsers || [])
+    ];
+
+    // Deduplicate by ID
+    const uniqueUsersMap = new Map<string, typeof allUsersToDowngrade[0]>();
+    allUsersToDowngrade.forEach(u => uniqueUsersMap.set(u.id, u));
+    const targetUsers = Array.from(uniqueUsersMap.values());
+
+    if (targetUsers.length === 0) {
+        console.log('[Janitor] No expired or desynced Pro users found.');
         return;
     }
 
-    if (!expiredUsers || expiredUsers.length === 0) {
-        console.log('[Janitor] No expired Pro users found.');
-        return;
-    }
-
-    console.log(`[Janitor] Found ${expiredUsers.length} expired Pro users. Downgrading...`);
+    console.log(`[Janitor] Found ${targetUsers.length} expired/desynced users. Downgrading to Free...`);
 
     const { error: updateError } = await supabase
         .from('profiles')
@@ -152,13 +175,13 @@ async function handleCleanup() {
             is_premium: false,
             updated_at: new Date().toISOString()
         })
-        .in('id', expiredUsers.map(u => u.id));
+        .in('id', targetUsers.map(u => u.id));
 
     if (updateError) {
         console.error('[Janitor] Error during downgrade:', updateError);
     } else {
-        expiredUsers.forEach(u => console.log(`[Janitor] Downgraded: ${u.email} (Expired: ${u.subscription_period_end})`));
-        console.log(`[Janitor] Successfully downgraded ${expiredUsers.length} users.`);
+        targetUsers.forEach(u => console.log(`[Janitor] Downgraded: ${u.email} (End date: ${u.subscription_period_end || 'N/A'})`));
+        console.log(`[Janitor] Successfully downgraded ${targetUsers.length} users.`);
     }
 }
 

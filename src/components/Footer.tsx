@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import { AskAISection } from '@/components/landing/AskAISection'
 
 const navigation = {
     product: [
@@ -44,6 +45,9 @@ export default function Footer() {
             <h2 id="footer-heading" className="sr-only">
                 Footer
             </h2>
+            <div className="border-b border-white/10">
+                <AskAISection />
+            </div>
             <div className="mx-auto max-w-7xl px-6 pb-8 pt-16 sm:pt-24 lg:px-8 lg:pt-32">
                 <div className="flex flex-col items-center text-center gap-8">
                     <div className="space-y-8">
