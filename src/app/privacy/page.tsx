@@ -71,7 +71,12 @@ export default function PrivacyPage() {
                             We use cookies to improve your experience, such as keeping you signed in. You can control cookies through your browser settings.
                         </p>
 
-                        <h2 className="text-xl font-semibold text-foreground mt-8 mb-4">7. Contact Us</h2>
+                        <h2 className="text-xl font-semibold text-foreground mt-8 mb-4">7. Session Replay &amp; Analytics</h2>
+                        <p className="text-muted-foreground mb-4">
+                            We use Sentry, a third-party error monitoring service, to identify and fix bugs on our platform. Sentry&apos;s Session Replay feature may record anonymized replays of user sessions when errors occur. <strong>All text inputs are masked and all media is blocked</strong> in these recordings — we do not capture passwords, keystrokes, or personally identifiable text. Session replays are used solely for debugging purposes and are automatically deleted according to Sentry&apos;s data retention policies.
+                        </p>
+
+                        <h2 className="text-xl font-semibold text-foreground mt-8 mb-4">8. Contact Us</h2>
                         <p className="text-muted-foreground mb-4">
                             If you have any questions about this Privacy Policy, please contact us at <a href="mailto:support@onlyremote.org" className="text-primary hover:underline">support@onlyremote.org</a>.
                         </p>

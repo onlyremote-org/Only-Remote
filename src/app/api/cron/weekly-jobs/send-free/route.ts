@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendBrevoEmail } from '@/lib/email';
+import { generateUnsubscribeToken } from '@/lib/unsubscribe-token';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // Max duration for Vercel Hobby (try to keep loop fast)
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
 
                     // D. Generate HTML with Upsell
                     const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
-                    const emailHtml = generateWeeklyFreeEmailHtml(firstName, finalJobs);
+                    const unsubscribeUrl = `https://onlyremote.org/api/unsubscribe?id=${user.id}&token=${generateUnsubscribeToken(user.id)}`;
+                    const emailHtml = generateWeeklyFreeEmailHtml(firstName, finalJobs, unsubscribeUrl);
 
                     // E. Send
                     await sendBrevoEmail({
@@ -109,7 +111,7 @@ function getFallbackJobs(jobs: any[]): any[] {
     return jobs.slice(0, 10);
 }
 
-function generateWeeklyFreeEmailHtml(firstName: string, jobs: any[]) {
+function generateWeeklyFreeEmailHtml(firstName: string, jobs: any[], unsubscribeUrl: string) {
     const jobsListHtml = jobs.map(job => `
         <div style=\"margin-bottom: 24px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background-color: #ffffff;\">
             <h3 style=\"margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #111827;\">${job.title}</h3>
@@ -149,7 +151,8 @@ function generateWeeklyFreeEmailHtml(firstName: string, jobs: any[]) {
         
         <div style=\"text-align: center; padding-top: 32px; border-top: 1px solid #e5e7eb; color: #9ca3af; font-size: 12px;\">
             <p>&copy; ${new Date().getFullYear()} OnlyRemote. All rights reserved.</p>
-            <p><a href=\"https://onlyremote.org/settings\" style=\"color: #9ca3af; text-decoration: underline;\">Manage Preferences</a></p>
+            <p><a href="${unsubscribeUrl}" style=\"color: #9ca3af; text-decoration: underline;\">Unsubscribe from weekly emails</a> &middot; <a href=\"https://onlyremote.org/dashboard/preferences\" style=\"color: #9ca3af; text-decoration: underline;\">Manage Preferences</a></p>
+            <p style=\"margin-top: 8px; color: #d1d5db;\">OnlyRemote &middot; United States</p>
         </div>
     </body>
     </html>

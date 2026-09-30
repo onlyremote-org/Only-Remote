@@ -18,6 +18,8 @@ export default function SignupPage() {
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
     const [passwordError, setPasswordError] = useState('')
+    const [ageConfirmed, setAgeConfirmed] = useState(false)
+    const [ageError, setAgeError] = useState('')
     const [oauthError, setOauthError] = useState('')
     const [isOauthPending, setIsOauthPending] = useState(false)
 
@@ -61,6 +63,11 @@ export default function SignupPage() {
             return
         }
         setPasswordError('')
+        if (!ageConfirmed) {
+            setAgeError('You must confirm you are at least 18 years old to create an account.')
+            return
+        }
+        setAgeError('')
         formAction(formData)
     }
 
@@ -168,12 +175,34 @@ export default function SignupPage() {
                                     />
                                 </div>
                             </div>
+
+                            {/* COPPA: Age Confirmation */}
+                            <div className="flex items-start gap-3 pt-2">
+                                <input
+                                    id="age-confirm"
+                                    name="ageConfirm"
+                                    type="checkbox"
+                                    checked={ageConfirmed}
+                                    onChange={(e) => { setAgeConfirmed(e.target.checked); if (e.target.checked) setAgeError('') }}
+                                    disabled={isPending || isOauthPending}
+                                    className="mt-1 h-4 w-4 rounded border-white/10 bg-white/5 text-primary focus:ring-primary disabled:opacity-50"
+                                />
+                                <label htmlFor="age-confirm" className="text-sm text-muted-foreground leading-5">
+                                    I confirm that I am at least <strong className="text-foreground">18 years old</strong>
+                                </label>
+                            </div>
                         </div>
 
                         <div className="empty:hidden">
                             {passwordError && (
                                 <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
                                     {passwordError}
+                                </div>
+                            )}
+
+                            {ageError && (
+                                <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500 text-center border border-red-500/20">
+                                    {ageError}
                                 </div>
                             )}
 

@@ -33,6 +33,7 @@ export const pricingTiers = [
             'Cancel anytime',
         ],
         mostPopular: true,
+        renewalDisclosure: 'Auto-renews at $15.99/quarter. Cancel anytime from your dashboard.',
     },
     {
         name: 'Pro Annual',
@@ -52,5 +53,6 @@ export const pricingTiers = [
         ],
         mostPopular: false,
         bestValue: true,
+        renewalDisclosure: 'Auto-renews at $59.99/year. Cancel anytime from your dashboard.',
     },
 ]

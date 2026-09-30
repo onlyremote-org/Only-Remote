@@ -70,6 +70,12 @@ export function PricingTable() {
                     >
                         {tier.name === 'Free' ? 'Get started' : 'Subscribe Now'}
                     </Link>
+                    {/* FTC Auto-Renewal Disclosure */}
+                    {(tier as any).renewalDisclosure && (
+                        <p className="mt-2 text-[10px] text-center text-muted-foreground/70 leading-tight">
+                            {(tier as any).renewalDisclosure}
+                        </p>
+                    )}
                     <ul role="list" className="mt-8 space-y-3 text-sm leading-6 text-muted-foreground">
                         {tier.features.map((feature) => (
                             <li key={feature} className="flex gap-x-3">

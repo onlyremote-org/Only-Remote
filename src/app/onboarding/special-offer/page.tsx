@@ -156,9 +156,14 @@ export default function SpecialOfferPage() {
                                 </span>
                             </button>
 
-                            <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground mt-2">
-                                <Lock className="w-3 h-3" />
-                                Secure checkout via Gumroad. Cancel anytime.
+                            <div className="flex flex-col items-center gap-1 text-xs text-muted-foreground mt-2">
+                                <div className="flex items-center gap-2">
+                                    <Lock className="w-3 h-3" />
+                                    Secure checkout via Gumroad.
+                                </div>
+                                <p className="text-[10px] text-muted-foreground/70 text-center">
+                                    Auto-renews at $5.99/month. Cancel anytime from your dashboard.
+                                </p>
                             </div>
                         </div>
                     </div>
