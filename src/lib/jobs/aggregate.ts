@@ -1,43 +1,33 @@
 import { Job, FetchJobsParams } from './types'
 import { fetchRemotiveJobs } from './remotive'
-import { fetchRemoteOKJobs } from './remoteok'
 import { fetchHimalayasJobs } from './himalayas'
 import { fetchOpenWebNinjaJobs } from './openwebninja'
-import { fetchH1BJobs } from './h1b'
 import { fetchActiveJobs } from './active-jobs'
 import { fetchRemoteInternJobs } from './remote-intern'
 import { fetchActiveInternJobs } from './active-intern'
 import { fetchSponsorshipJobs } from './sponsorship-all'
-import { fetchYCJobs } from './ycombinator'
 import { fetchInternalJobs } from './internal-db'
 
 export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: string[] }): Promise<{ jobs: Job[], total: number }> {
-    const sources = params.sources || ['remotive', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'ycombinator', 'internal']
+    const sources = params.sources || ['remotive', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'internal']
 
     const promises: Promise<Job[]>[] = []
     if (params.q) {
         const queries = params.q.toLowerCase().split(' or ').map(s => s.trim().replace(/"/g, '')).filter(Boolean)
         queries.forEach(query => {
             if (sources.includes('remotive')) promises.push(fetchRemotiveJobs({ ...params, q: query }))
-            // if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs({ ...params, q: query }))
             // if (sources.includes('himalayas')) promises.push(fetchHimalayasJobs(params))
             if (sources.includes('openwebninja')) promises.push(fetchOpenWebNinjaJobs({ ...params, q: query }))
-            if (sources.includes('ycombinator')) promises.push(fetchYCJobs({ ...params, q: query }))
         })
     } else {
         if (sources.includes('remotive')) promises.push(fetchRemotiveJobs(params))
-        // if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs(params))
         // if (sources.includes('himalayas')) promises.push(fetchHimalayasJobs(params))
         if (sources.includes('openwebninja')) promises.push(fetchOpenWebNinjaJobs(params))
-        if (sources.includes('ycombinator')) promises.push(fetchYCJobs(params))
     }
     if (sources.includes('fantastic-jobs')) promises.push(fetchActiveJobs(params))
     if (sources.includes('remote-intern')) promises.push(fetchRemoteInternJobs(params))
     if (sources.includes('active-intern')) promises.push(fetchActiveInternJobs(params))
     if (sources.includes('job-feed-sponsorship')) promises.push(fetchSponsorshipJobs(params))
-
-    // Excluded Jobright H1B GitHub feed (stale/deprecated)
-    // promises.push(fetchH1BJobs(params))
     if (sources.includes('internal')) promises.push(fetchInternalJobs(params))
 
     const results = await Promise.allSettled(promises)
