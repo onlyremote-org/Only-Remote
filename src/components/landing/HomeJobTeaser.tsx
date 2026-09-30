@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { Search, MapPin, Briefcase, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { Job } from '@/lib/jobs/types'
-import { cn, formatTimeAgo } from '@/lib/utils'
+import { cn, formatTimeAgo, stripHtmlTags } from '@/lib/utils'
 
 interface HomeJobTeaserProps {
     jobs: Job[]
@@ -171,7 +171,7 @@ export function HomeJobTeaser({ jobs }: HomeJobTeaserProps) {
                             </div>
                             
                             <div className="text-sm text-muted-foreground line-clamp-2 pr-6">
-                                {job.description_snippet}
+                                {stripHtmlTags(job.description_snippet)}
                             </div>
                             
                             {/* Blur fade at bottom of card to suggest more content */}

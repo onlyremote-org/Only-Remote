@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Job } from '@/lib/jobs/types'
 import { Bookmark, FileText } from 'lucide-react'
 import { toggleSavedJob } from './actions'
-import { cn } from '@/lib/utils'
+import { cn, stripHtmlTags } from '@/lib/utils'
 
 interface JobCardProps {
     job: Job
@@ -130,7 +130,7 @@ export function JobCard({ job, isSaved: initialSaved = false, userName = '', mat
                 </div>
 
                 <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
-                    {job.description_snippet}
+                    {stripHtmlTags(job.description_snippet)}
                 </p>
             </div>
 

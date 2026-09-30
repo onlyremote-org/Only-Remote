@@ -35,3 +35,15 @@ export function formatTimeAgo(dateString: string | Date | undefined | null) {
     const diffInDays = Math.floor(diffInHours / 24)
     return `${diffInDays}d ago`
 }
+
+export function stripHtmlTags(html: string | undefined | null) {
+    if (!html) return ''
+    return html
+        .replace(/<[^>]*>?/gm, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+}

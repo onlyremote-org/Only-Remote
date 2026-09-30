@@ -1,6 +1,6 @@
 'use client'
 
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle, DialogClose } from '@/components/ui/dialog'
 import { Job } from '@/lib/jobs/types'
 import { ExternalLink, X, Building2, MapPin, DollarSign, Briefcase, Calendar, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,6 +52,20 @@ function sanitizeHtml(html: string): string {
  */
 function isHtml(text: string): boolean {
     return /<[a-z][\s\S]*>/i.test(text)
+}
+
+/**
+ * Decodes common HTML entities.
+ */
+function decodeHtmlEntities(text: string): string {
+    if (!text) return ''
+    return text
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&#x27;/g, "'")
+        .replace(/&amp;/g, '&')
 }
 
 /**
@@ -152,25 +166,30 @@ export function JobDetailModal({ isOpen, onClose, job }: JobDetailModalProps) {
         return () => { mounted = false }
     }, [isOpen, job.apply_url]) // Re-run when modal opens or url changes
 
+    // Decode HTML entities in description just in case it was HTML-encoded
+    const decodedDescription = useMemo(() => {
+        return job.description ? decodeHtmlEntities(job.description) : ''
+    }, [job.description])
+
     // Determine if we have a rich description to show in fallback mode
     const hasDescription = useMemo(() => {
-        return job.description && job.description.trim().length > 50
-    }, [job.description])
+        return decodedDescription && decodedDescription.trim().length > 50
+    }, [decodedDescription])
 
     // Check if the description content is HTML or plain text
     const descriptionIsHtml = useMemo(() => {
-        return job.description ? isHtml(job.description) : false
-    }, [job.description])
+        return decodedDescription ? isHtml(decodedDescription) : false
+    }, [decodedDescription])
 
     // Sanitized HTML content for safe rendering
     const sanitizedDescription = useMemo(() => {
-        if (!job.description) return ''
-        return descriptionIsHtml ? sanitizeHtml(job.description) : ''
-    }, [job.description, descriptionIsHtml])
+        if (!decodedDescription) return ''
+        return descriptionIsHtml ? sanitizeHtml(decodedDescription) : ''
+    }, [decodedDescription, descriptionIsHtml])
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-5xl h-[90vh] flex flex-col p-0 gap-0 overflow-hidden sm:rounded-xl">
+            <DialogContent hideClose className="max-w-5xl h-[90vh] flex flex-col p-0 gap-0 overflow-hidden sm:rounded-xl">
                 {/* Header */}
                 <div className="p-4 border-b border-border bg-card flex-shrink-0">
                     <div className="flex items-start justify-between gap-4">
@@ -218,10 +237,12 @@ export function JobDetailModal({ isOpen, onClose, job }: JobDetailModalProps) {
                                     Open Externally
                                 </a>
                             </Button>
-                            <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
-                                <X className="h-5 w-5" />
-                                <span className="sr-only">Close</span>
-                            </Button>
+                            <DialogClose asChild>
+                                <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
+                                    <X className="h-5 w-5" />
+                                    <span className="sr-only">Close</span>
+                                </Button>
+                            </DialogClose>
                         </div>
                     </div>
                 </div>
@@ -288,7 +309,7 @@ export function JobDetailModal({ isOpen, onClose, job }: JobDetailModalProps) {
                                                     dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
                                                 />
                                             ) : (
-                                                <FormattedText text={job.description!} />
+                                                <FormattedText text={decodedDescription} />
                                             )
                                         ) : (
                                             <div className="text-center py-12">

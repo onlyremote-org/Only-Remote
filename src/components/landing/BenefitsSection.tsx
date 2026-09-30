@@ -3,8 +3,7 @@ import {
     FileText, 
     Wand2, 
     Globe, 
-    Trash2, 
-    Bot 
+    Trash2 
 } from 'lucide-react'
 
 const features = [
@@ -37,12 +36,6 @@ const features = [
         description:
             'We automatically delete old jobs after 60 days so you are only applying to active, responsive companies.',
         icon: Trash2,
-    },
-    {
-        name: 'Auto-Apply',
-        description:
-            'Set your preferences and let our bots automatically apply to the best matching jobs for you while you sleep.',
-        icon: Bot,
     },
 ]
 
