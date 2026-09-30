@@ -12,21 +12,21 @@ import { fetchYCJobs } from './ycombinator'
 import { fetchInternalJobs } from './internal-db'
 
 export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: string[] }): Promise<{ jobs: Job[], total: number }> {
-    const sources = params.sources || ['remotive', 'remoteok', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'ycombinator', 'internal']
+    const sources = params.sources || ['remotive', 'himalayas', 'openwebninja', 'fantastic-jobs', 'remote-intern', 'active-intern', 'job-feed-sponsorship', 'ycombinator', 'internal']
 
     const promises: Promise<Job[]>[] = []
     if (params.q) {
         const queries = params.q.toLowerCase().split(' or ').map(s => s.trim().replace(/"/g, '')).filter(Boolean)
         queries.forEach(query => {
             if (sources.includes('remotive')) promises.push(fetchRemotiveJobs({ ...params, q: query }))
-            if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs({ ...params, q: query }))
+            // if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs({ ...params, q: query }))
             // if (sources.includes('himalayas')) promises.push(fetchHimalayasJobs(params))
             if (sources.includes('openwebninja')) promises.push(fetchOpenWebNinjaJobs({ ...params, q: query }))
             if (sources.includes('ycombinator')) promises.push(fetchYCJobs({ ...params, q: query }))
         })
     } else {
         if (sources.includes('remotive')) promises.push(fetchRemotiveJobs(params))
-        if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs(params))
+        // if (sources.includes('remoteok')) promises.push(fetchRemoteOKJobs(params))
         // if (sources.includes('himalayas')) promises.push(fetchHimalayasJobs(params))
         if (sources.includes('openwebninja')) promises.push(fetchOpenWebNinjaJobs(params))
         if (sources.includes('ycombinator')) promises.push(fetchYCJobs(params))
@@ -36,9 +36,8 @@ export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: 
     if (sources.includes('active-intern')) promises.push(fetchActiveInternJobs(params))
     if (sources.includes('job-feed-sponsorship')) promises.push(fetchSponsorshipJobs(params))
 
-    // Always fetch H1B if not explicitly excluded, or if specifically requested
-    // For now, we'll just add it to the mix
-    promises.push(fetchH1BJobs(params))
+    // Excluded Jobright H1B GitHub feed (stale/deprecated)
+    // promises.push(fetchH1BJobs(params))
     if (sources.includes('internal')) promises.push(fetchInternalJobs(params))
 
     const results = await Promise.allSettled(promises)

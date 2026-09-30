@@ -1,10 +1,12 @@
 name: "Cron: Ingest H1B Jobs (Bi-Daily)"
 
+# on:
+#   schedule:
+#     # Run every 2 days at 8:00 AM UTC (staggered)
+#     - cron: '0 8 */2 * *'
+#   # Allow manual trigger for testing
+#   workflow_dispatch:
 on:
-  schedule:
-    # Run every 2 days at 8:00 AM UTC (staggered)
-    - cron: '0 8 */2 * *'
-  # Allow manual trigger for testing
   workflow_dispatch:
 
 jobs:
