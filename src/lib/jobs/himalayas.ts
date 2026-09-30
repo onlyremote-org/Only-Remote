@@ -55,6 +55,7 @@ export async function fetchHimalayasJobs(params: FetchJobsParams): Promise<Job[]
                 salary: job.salary_range,
                 tags: job.keywords || [],
                 description_snippet: makeSnippet(stripHtml(job.description)),
+                description: job.description || '',
                 source: 'himalayas',
                 source_url: finalUrl,
                 apply_url: finalUrl,

@@ -112,6 +112,7 @@ function transformJob(job: RemoteInternJob): Job {
         salary: null, // API doesn't seem to provide salary in the example
         tags: [...(job.categories || []), 'Internship'],
         description_snippet: snippet,
+        description: job.description || '',
         source: 'remote-intern',
         source_url: job.url,
         apply_url: job.url,

@@ -9,9 +9,10 @@ export async function checkFrameHeaders(url: string): Promise<{ canEmbed: boolea
 
     try {
         const response = await fetch(url, {
-            method: 'HEAD',
+            method: 'GET',
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8'
             },
             redirect: 'follow',
             next: { revalidate: 3600 }
@@ -42,21 +43,18 @@ export async function checkFrameHeaders(url: string): Promise<{ canEmbed: boolea
                 // If it DOESN'T contain *, and we are not in it (we can't check efficiently), assume blocked.
                 // Exceptions: if it explicitly allows https: or * 
 
-                // Regex to find the frame-ancestors directive value
-                // frame-ancestors source-list;
                 const match = cspLower.match(/frame-ancestors\s+([^;]+)/);
                 if (match) {
-                    const sourceList = match[1];
+                    const sourceList = match[1].trim().split(/\s+/);
 
                     // If specific blocking keywords are found
                     if (sourceList.includes("'none'") || sourceList.includes("'self'")) {
                         return { canEmbed: false }
                     }
 
-                    // If it is NOT a wildcard (start with * or http: or https:), assume blocked
-                    // Logic: if specific domains are listed, we aren't one of them.
-                    // We look for loose permission
-                    const isLoose = sourceList.includes('*') || sourceList.includes('https:');
+                    // A loose permission allows any host. This is represented by '*' or 'https:' as a standalone token.
+                    // If it only lists specific domains (like 'https://example.com'), we are not in it.
+                    const isLoose = sourceList.includes('*') || sourceList.includes('https:') || sourceList.includes('http:');
                     if (!isLoose) {
                         return { canEmbed: false }
                     }

@@ -38,6 +38,7 @@ export async function fetchRemotiveJobs(params: FetchJobsParams): Promise<Job[]>
             salary: job.salary,
             tags: job.tags || [],
             description_snippet: makeSnippet(stripHtml(job.description)),
+            description: job.description || '',
             source: 'remotive',
             source_url: job.url,
             apply_url: job.url, // Remotive usually links to their page which has the apply button

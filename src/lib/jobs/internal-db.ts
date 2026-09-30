@@ -47,6 +47,7 @@ export async function fetchInternalJobs(params: FetchJobsParams): Promise<Job[]>
             salary: job.salary_range,
             tags: job.tags || [],
             description_snippet: makeSnippet(stripHtml(job.description)),
+            description: job.description || '',
             source: job.source || 'internal',
             source_url: job.apply_url, // For internal jobs, source URL is the apply URL
             apply_url: job.apply_url,

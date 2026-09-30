@@ -48,6 +48,7 @@ export async function fetchRemoteOKJobs(params: FetchJobsParams): Promise<Job[]>
             salary: job.salary_min && job.salary_max ? `$${job.salary_min} - $${job.salary_max}` : null,
             tags: job.tags || [],
             description_snippet: makeSnippet(stripHtml(job.description)),
+            description: job.description || '',
             source: 'remoteok',
             source_url: job.url,
             apply_url: job.apply_url || job.url,

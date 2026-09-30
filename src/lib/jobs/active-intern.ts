@@ -113,6 +113,7 @@ function transformJob(job: ActiveInternJob): Job {
         salary: salary,
         tags: tags,
         description_snippet: job.description_text?.slice(0, 300) + '...' || '',
+        description: job.description_html || job.description_text || '',
         source: 'active-intern',
         source_url: job.url,
         apply_url: job.url,

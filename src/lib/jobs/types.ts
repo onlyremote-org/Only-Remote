@@ -8,6 +8,7 @@ export interface Job {
     salary: string | null
     tags: string[]
     description_snippet: string
+    description?: string  // Full job description (HTML or plain text) for the detail modal
     source: 'remotive' | 'remoteok' | 'himalayas' | 'openwebninja' | 'fantastic-jobs' | 'remote-intern' | 'active-intern' | 'job-feed-sponsorship' | 'ycombinator' | 'other'
     source_url: string
     apply_url: string

@@ -38,6 +38,7 @@ export async function fetchOpenWebNinjaJobs(params: FetchJobsParams): Promise<Jo
             salary: job.salary,
             tags: job.tags || [],
             description_snippet: makeSnippet(stripHtml(job.description)),
+            description: job.description || '',
             source: 'openwebninja',
             source_url: job.url,
             apply_url: job.apply_url || job.url,

@@ -46,6 +46,7 @@ export default async function SavedJobsPage() {
             company: item.job.company_name,
             location: item.job.location,
             description_snippet: item.job.description,
+            description: item.job.description || '',
             apply_url: item.job.apply_url,
             tags: item.job.tags || [],
             source: item.job.source,

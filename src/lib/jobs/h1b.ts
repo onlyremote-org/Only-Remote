@@ -88,6 +88,7 @@ export async function fetchH1BJobs(params: FetchJobsParams): Promise<Job[]> {
                                 salary: null,
                                 tags: ['H1B', currentCategory],
                                 description_snippet: `H-1B sponsored role at ${company}.`,
+                                description: `H-1B sponsored role at ${company}.`,
                                 source: 'other',
                                 source_url: applyUrl,
                                 apply_url: applyUrl,

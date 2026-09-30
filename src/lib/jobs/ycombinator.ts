@@ -107,6 +107,7 @@ function transformJob(job: YCJob): Job {
         salary: null, // API doesn't seem to return salary often
         tags: tags,
         description_snippet: job.description_text?.slice(0, 300) + '...' || '',
+        description: job.description_html || job.description_text || '',
         source: 'ycombinator',
         source_url: job.url,
         apply_url: job.url,

@@ -110,6 +110,7 @@ function transformJob(job: ActiveJob): Job {
         salary: salary,
         tags: tags,
         description_snippet: job.description_text?.slice(0, 300) + '...' || '',
+        description: job.description_html || job.description_text || '',
         source: 'fantastic-jobs',
         source_url: job.url,
         apply_url: job.url,
