@@ -139,10 +139,23 @@ export async function GET(req: Request) {
         const remoteJobs = allJobs.filter(isStrictlyRemote)
         console.log(`[Ingest job-api] Filtered ${remoteJobs.length} strictly remote jobs out of ${allJobs.length} fetched jobs.`)
 
-        if (remoteJobs.length === 0) {
+        // Filter out stale/expired jobs (older than 30 days based on API's created_at)
+        const MAX_AGE_DAYS = 30
+        const cutoffDate = new Date()
+        cutoffDate.setDate(cutoffDate.getDate() - MAX_AGE_DAYS)
+
+        const freshJobs = remoteJobs.filter((job: any) => {
+            const jobDate = new Date(job.created_at || job.updated_at)
+            return !isNaN(jobDate.getTime()) && jobDate >= cutoffDate
+        })
+        console.log(`[Ingest job-api] ${freshJobs.length} jobs within ${MAX_AGE_DAYS}-day freshness window (${remoteJobs.length - freshJobs.length} expired jobs skipped).`)
+
+        if (freshJobs.length === 0) {
             return NextResponse.json({
-                message: 'Jobs fetched but none met the strictly remote criteria.',
+                message: 'Jobs fetched but none passed remote + freshness filters.',
                 total_scanned: allJobs.length,
+                remote_matched: remoteJobs.length,
+                expired_skipped: remoteJobs.length,
                 requests_made: requestsMade
             })
         }
@@ -150,7 +163,7 @@ export async function GET(req: Request) {
         const supabase = createAdminClient()
 
         // Format and map jobs to Supabase schema
-        const dbJobs = remoteJobs.map((job: any) => {
+        const dbJobs = freshJobs.map((job: any) => {
             const location = job.location_city && job.location_city.toLowerCase().includes('remote')
                 ? 'Remote'
                 : (job.location_city && job.location_country
