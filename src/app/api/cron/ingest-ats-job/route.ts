@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 // Quota: 100 requests / month (Basic plan).
 // Strategy: Run daily with 3 pages (3 requests/day = 90 requests/month), fetching up to 300 jobs/day.
 
-const API_KEY = process.env.ATS_JOB_API_KEY || process.env.CAREER_SITE_API_KEY
+const API_KEY = process.env.ATS_JOB_API_KEY
 const API_HOST = 'career-site-jobs-and-hiring-signals-api.p.rapidapi.com'
 const BASE_URL = `https://${API_HOST}/v1/jobs`
 
@@ -107,9 +107,8 @@ export async function GET(req: Request) {
             // Location formatting
             const location = job.location || (job.locations && job.locations.length > 0 ? job.locations.join(', ') : 'Remote')
 
-            // Tags: explicitly include 'ATS-job' so it shows on the job card
+            // Clean tags without API source name
             const tags = [
-                'ATS-job',
                 job.function,
                 job.seniority,
                 job.ats ? `ATS: ${job.ats}` : null,

@@ -127,11 +127,32 @@ export function JobCard({ job, isSaved: initialSaved = false, userName = '', mat
                             {job.job_type}
                         </span>
                     )}
-                    {job.tags && job.tags.filter(t => t && t !== job.location && t !== job.job_type).slice(0, 2).map((tag: string) => (
-                        <span key={tag} className="inline-flex items-center rounded-md bg-amber-50 dark:bg-amber-900/30 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-700/10 dark:ring-amber-400/20">
-                            {tag}
-                        </span>
-                    ))}
+                    {job.tags && job.tags
+                        .filter(t => {
+                            if (!t || t === job.location || t === job.job_type) return false
+                            const lower = t.toLowerCase().trim()
+                            const sourceLower = (job.source || '').toLowerCase().trim()
+                            return (
+                                lower !== sourceLower &&
+                                lower.replace(/[-_]/g, ' ') !== sourceLower.replace(/[-_]/g, ' ') &&
+                                !lower.includes('api') &&
+                                lower !== 'ats-job' &&
+                                lower !== 'ats job' &&
+                                lower !== 'job-api' &&
+                                lower !== 'job api' &&
+                                lower !== 'remote-jobs-api' &&
+                                lower !== 'remote jobs api' &&
+                                lower !== 'job posting feed' &&
+                                lower !== 'active interns' &&
+                                lower !== 'career site'
+                            )
+                        })
+                        .slice(0, 2)
+                        .map((tag: string) => (
+                            <span key={tag} className="inline-flex items-center rounded-md bg-blue-50 dark:bg-blue-900/30 px-2 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-700/10 dark:ring-blue-400/20">
+                                {tag}
+                            </span>
+                        ))}
                 </div>
 
                 <p className="text-sm text-muted-foreground line-clamp-3 mb-4">

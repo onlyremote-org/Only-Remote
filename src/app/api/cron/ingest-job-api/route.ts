@@ -163,7 +163,6 @@ export async function GET(req: Request) {
             const atsTag = job.company?.board ? `ATS: ${job.company.board}` : null
 
             const tags = [
-                'job-api',
                 ...categoryTags,
                 ...seniorityTags,
                 atsTag,
