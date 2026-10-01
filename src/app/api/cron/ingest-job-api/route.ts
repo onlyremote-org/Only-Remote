@@ -180,7 +180,7 @@ export async function GET(req: Request) {
                 apply_url: job.url,
                 tags: tags,
                 source: 'job-api',
-                created_at: job.created_at || new Date().toISOString(),
+                created_at: new Date().toISOString(),
                 is_featured: false,
             }
         })
