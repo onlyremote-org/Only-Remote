@@ -127,6 +127,11 @@ export function JobCard({ job, isSaved: initialSaved = false, userName = '', mat
                             {job.job_type}
                         </span>
                     )}
+                    {job.tags && job.tags.filter(t => t && t !== job.location && t !== job.job_type).slice(0, 2).map((tag: string) => (
+                        <span key={tag} className="inline-flex items-center rounded-md bg-amber-50 dark:bg-amber-900/30 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-700/10 dark:ring-amber-400/20">
+                            {tag}
+                        </span>
+                    ))}
                 </div>
 
                 <p className="text-sm text-muted-foreground line-clamp-3 mb-4">

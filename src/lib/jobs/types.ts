@@ -9,7 +9,7 @@ export interface Job {
     tags: string[]
     description_snippet: string
     description?: string  // Full job description (HTML or plain text) for the detail modal
-    source: 'remotive' | 'remoteok' | 'himalayas' | 'openwebninja' | 'fantastic-jobs' | 'remote-intern' | 'active-intern' | 'job-feed-sponsorship' | 'ycombinator' | 'other'
+    source: 'remotive' | 'remoteok' | 'himalayas' | 'openwebninja' | 'fantastic-jobs' | 'remote-intern' | 'active-intern' | 'job-feed-sponsorship' | 'ycombinator' | 'ATS-job' | 'ats-job' | 'job-api' | 'other'
     source_url: string
     apply_url: string
     published_at: string
