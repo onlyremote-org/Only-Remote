@@ -14,6 +14,12 @@ jobs:
     steps:
       - name: Trigger Ingestion API
         run: |
-          curl -X GET "${{ secrets.APP_URL }}/api/cron/ingest-job-feed" \
-          -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}" \
-          --fail
+          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "${{ secrets.APP_URL }}/api/cron/ingest-job-feed" -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
+          
+          echo "Response Body:"
+          cat response.json
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "::error::API Failed with status $HTTP_STATUS."
+            exit 1
+          fi

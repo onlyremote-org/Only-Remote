@@ -37,8 +37,13 @@ export async function GET(req: Request) {
         })
 
         if (!response.ok) {
-            console.error(`[Ingest Job Feed] API Request Failed: ${response.status} ${response.statusText}`)
-            return NextResponse.json({ error: 'Upstream API Failed' }, { status: 502 })
+            const errBody = await response.text()
+            console.error(`[Ingest Job Feed] API Request Failed: ${response.status} ${response.statusText} - ${errBody}`)
+            return NextResponse.json({ 
+                error: 'Upstream API Failed', 
+                upstream_status: response.status, 
+                details: errBody 
+            }, { status: 502 })
         }
 
         const jobs = await response.json()
