@@ -7,6 +7,7 @@ export interface EmailParams {
     subject: string
     html: string
     sender?: { email: string; name: string }
+    unsubscribeUrl?: string
 }
 
 /**
@@ -61,6 +62,10 @@ async function sendWithResend(params: EmailParams) {
             to: toEmail,
             subject: params.subject,
             html: params.html,
+            headers: params.unsubscribeUrl ? {
+                'List-Unsubscribe': `<${params.unsubscribeUrl}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+            } : undefined,
         })
 
         return { success: true, data }
@@ -92,6 +97,10 @@ async function sendWithBrevo(params: EmailParams) {
                 to: toList,
                 subject: params.subject,
                 htmlContent: params.html,
+                headers: params.unsubscribeUrl ? {
+                    'List-Unsubscribe': `<${params.unsubscribeUrl}>`,
+                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+                } : undefined,
             }),
         })
 
@@ -118,6 +127,7 @@ export async function sendBrevoEmail(params: any) {
         to: params.to,
         subject: params.subject,
         html: params.htmlContent,
-        sender: params.sender
+        sender: params.sender,
+        unsubscribeUrl: params.unsubscribeUrl
     })
 }

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { fetchAggregatedJobs } from '../src/lib/jobs/aggregate';
 import { sendSmartEmail } from '../src/lib/email';
+import { generateUnsubscribeToken } from '../src/lib/unsubscribe-token';
 
 // --- Type Definitions ---
 interface Job {
@@ -42,12 +43,13 @@ const actionArg = args.find(a => a.startsWith('--action='))?.split('=')[1] || 's
 const tierArg = args.find(a => a.startsWith('--tier='))?.split('=')[1];
 
 // --- Helper Functions ---
-async function sendEmailWrapper(toEmail: string, toName: string, subject: string, htmlContent: string) {
+async function sendEmailWrapper(toEmail: string, toName: string, subject: string, htmlContent: string, unsubscribeUrl?: string) {
     const result = await sendSmartEmail({
         to: [{ email: toEmail, name: toName }],
         subject,
         html: htmlContent,
-        sender: { name: SENDER_NAME, email: SENDER_EMAIL }
+        sender: { name: SENDER_NAME, email: SENDER_EMAIL },
+        unsubscribeUrl
     });
 
     if (!result.success) {
@@ -70,7 +72,7 @@ function getFallbackJobs(jobs: Job[]): Job[] {
     return jobs.slice(0, 10);
 }
 
-function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
+function generateHtml(firstName: string, jobs: Job[], isPro: boolean, unsubscribeUrl: string) {
     const jobsListHtml = jobs.map(job => `
         <div style="margin-bottom: 24px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background-color: #ffffff;">
             <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #111827;">${job.title}</h3>
@@ -113,7 +115,7 @@ function generateHtml(firstName: string, jobs: Job[], isPro: boolean) {
         <div style="margin-bottom: 32px;">${jobsListHtml}</div>
         <div style="text-align: center; padding-top: 32px; border-top: 1px solid #e5e7eb; color: #9ca3af; font-size: 12px;">
             <p>&copy; ${new Date().getFullYear()} OnlyRemote. All rights reserved.</p>
-            <p><a href="https://onlyremote.org/settings" style="color: #9ca3af; text-decoration: underline;">Manage Preferences</a></p>
+            <p><a href="${unsubscribeUrl}" style="color: #9ca3af; text-decoration: underline;">Unsubscribe from weekly emails</a> &middot; <a href="https://onlyremote.org/dashboard/preferences" style="color: #9ca3af; text-decoration: underline;">Manage Preferences</a></p>
         </div>
     </body>
     </html>
@@ -243,10 +245,11 @@ async function handleSend() {
 
                 const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
                 const isPro = tierArg === 'pro';
-                const emailHtml = generateHtml(firstName, finalJobs, isPro);
+                const unsubscribeUrl = `https://onlyremote.org/api/unsubscribe?id=${user.id}&token=${generateUnsubscribeToken(user.id)}`;
+                const emailHtml = generateHtml(firstName, finalJobs, isPro, unsubscribeUrl);
                 const subject = isPro ? `🎯 10 New Remote Jobs for You` : `🚀 Top 10 Remote Jobs for You`;
 
-                await sendEmailWrapper(user.email, user.full_name || firstName, subject, emailHtml);
+                await sendEmailWrapper(user.email, user.full_name || firstName, subject, emailHtml, unsubscribeUrl);
                 return true;
             } catch (err) {
                 console.error(`[Email Script] Failed to send to ${user.email}:`, err);

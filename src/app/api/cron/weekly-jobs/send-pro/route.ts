@@ -71,7 +71,8 @@ export async function POST(req: Request) {
                 return await sendBrevoEmail({
                     to: [{ email: user.email, name: user.full_name || firstName }],
                     subject: `🎯 10 New Remote Jobs for You`,
-                    htmlContent: emailHtml
+                    htmlContent: emailHtml,
+                    unsubscribeUrl
                 });
             } catch (err) {
                 console.error(`[Cron Pro] Failed to send to ${user.email}:`, err);

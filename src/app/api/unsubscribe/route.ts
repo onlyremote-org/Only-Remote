@@ -100,3 +100,33 @@ export async function GET(request: NextRequest) {
         },
     });
 }
+
+export async function POST(request: NextRequest) {
+    const searchParams = request.nextUrl.searchParams;
+    const id = searchParams.get('id');
+    const token = searchParams.get('token');
+
+    if (!id || !token) {
+        return new NextResponse('Missing required parameters.', { status: 400 });
+    }
+
+    const isValid = verifyUnsubscribeToken(id, token);
+
+    if (!isValid) {
+        return new NextResponse('Invalid or expired unsubscribe link.', { status: 403 });
+    }
+
+    const supabase = createAdminClient();
+
+    const { error } = await supabase
+        .from('profiles')
+        .update({ email_notifications: false })
+        .eq('id', id);
+
+    if (error) {
+        console.error('[Unsubscribe API] Failed to update profile via POST:', error);
+        return new NextResponse('Internal error', { status: 500 });
+    }
+
+    return new NextResponse('Unsubscribed', { status: 200 });
+}

@@ -76,7 +76,8 @@ export async function POST(req: Request) {
                     await sendBrevoEmail({
                         to: [{ email: user.email, name: user.full_name || firstName }],
                         subject: `🚀 Top 10 Remote Jobs for You`,
-                        htmlContent: emailHtml
+                        htmlContent: emailHtml,
+                        unsubscribeUrl
                     });
                     return true;
                 } catch (err) {
