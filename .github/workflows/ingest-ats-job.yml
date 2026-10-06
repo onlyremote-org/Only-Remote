@@ -1,0 +1,26 @@
+name: "Cron: Ingest ATS Job API (Daily)"
+
+on:
+  schedule:
+    # Run every day at 05:00 UTC (staggered)
+    - cron: '0 5 * * *'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-ats-job:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          # Use curl and capture both the HTTP status code and response body.
+          # This allows us to log the exact error message from the API if it fails.
+          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "${{ secrets.APP_URL }}/api/cron/ingest-ats-job" -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
+          
+          echo "Response Body:"
+          cat response.json
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "::error::API Failed with status $HTTP_STATUS."
+            exit 1
+          fi

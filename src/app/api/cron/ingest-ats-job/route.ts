@@ -58,6 +58,13 @@ export async function GET(req: Request) {
                 console.error(`[Ingest ATS-job] API Failed at page ${page + 1}: ${response.status} ${response.statusText}`)
                 const errText = await response.text()
                 console.error(`[Ingest ATS-job] Error response: ${errText}`)
+                if (page === 0) {
+                    return NextResponse.json({ 
+                        error: 'Upstream API Failed', 
+                        status: response.status, 
+                        details: errText 
+                    }, { status: 502 })
+                }
                 break
             }
 
