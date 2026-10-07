@@ -15,15 +15,9 @@ export async function GET(req: Request) {
 
     try {
         const queryParams = new URLSearchParams({
-            time_frame: '7d',
+            time_frame: '24h',
             limit: '16',
             offset: '0',
-            // Default filter for generic ingestion
-            title_filter: '"Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing" OR "Marketing"',
-            description_type: 'text',
-            remote: 'true',
-            include_ai: 'true',
-            ai_work_arrangement_filter: 'Remote OK,Remote Solely',
         })
 
         const url = `${BASE_URL}?${queryParams.toString()}`

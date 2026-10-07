@@ -15,16 +15,9 @@ export async function GET(req: Request) {
 
     try {
         const queryParams = new URLSearchParams({
-            time_frame: '7d',
+            time_frame: '24h',
             limit: '25',
             offset: '0',
-            // User provided filter: "Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing"
-            title_filter: '"Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing"',
-            description_type: 'text',
-            remote: 'true',
-            include_ai: 'true',
-            // API Doc: "To filter on more than one job type, please delimit by comma with no space"
-            ai_work_arrangement_filter: 'Remote OK,Remote Solely',
         })
 
         const url = `${BASE_URL}?${queryParams.toString()}`
