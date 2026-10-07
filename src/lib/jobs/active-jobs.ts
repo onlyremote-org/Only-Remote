@@ -2,7 +2,7 @@ import { Job, FetchJobsParams } from './types'
 
 const API_KEY = process.env.ACTIVE_JOBS_API_KEY
 const API_HOST = 'active-jobs-db.p.rapidapi.com'
-const BASE_URL = `https://${API_HOST}/active-ats-7d`
+const BASE_URL = `https://${API_HOST}/active-ats`
 
 interface ActiveJob {
     id: string

@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 
 // CRON JOB: Run this every 3 days to respect the 250 jobs/month limit.
@@ -7,7 +6,7 @@ import { NextResponse } from 'next/server'
 
 const ACTIVE_JOBS_API_KEY = process.env.ACTIVE_JOBS_DB_2_API_KEY
 const API_HOST = 'active-jobs-db.p.rapidapi.com'
-const BASE_URL = `https://${API_HOST}/active-ats-7d`
+const BASE_URL = `https://${API_HOST}/active-ats`
 
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
@@ -16,6 +15,7 @@ export async function GET(req: Request) {
 
     try {
         const queryParams = new URLSearchParams({
+            time_frame: '7d',
             limit: '25',
             offset: '0',
             // User provided filter: "Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing"
@@ -55,30 +55,7 @@ export async function GET(req: Request) {
 
         console.log(`[Ingest Active Jobs 2.0] Fetched ${jobs.length} jobs. Inserting into Supabase...`)
 
-        const cookieStore = await cookies()
-
-        const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.SUPABASE_SERVICE_ROLE_KEY!,
-            {
-                cookies: {
-                    getAll() {
-                        return cookieStore.getAll()
-                    },
-                    setAll(cookiesToSet) {
-                        try {
-                            cookiesToSet.forEach(({ name, value, options }) =>
-                                cookieStore.set(name, value, options)
-                            )
-                        } catch {
-                            // The `setAll` method was called from a Server Component.
-                            // This can be ignored if you have middleware refreshing
-                            // user sessions.
-                        }
-                    },
-                },
-            }
-        )
+        const supabase = createAdminClient()
 
         // Transform and Upsert
         const dbJobs = jobs.map((job: any) => ({

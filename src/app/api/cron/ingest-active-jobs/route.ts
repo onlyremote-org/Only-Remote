@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 
 const ACTIVE_JOBS_API_KEY = process.env.ACTIVE_JOBS_API_KEY
 const API_HOST = 'active-jobs-db.p.rapidapi.com'
-const BASE_URL = `https://${API_HOST}/active-ats-7d`
+const BASE_URL = `https://${API_HOST}/active-ats`
 
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
@@ -15,6 +15,7 @@ export async function GET(req: Request) {
 
     try {
         const queryParams = new URLSearchParams({
+            time_frame: '7d',
             limit: '16',
             offset: '0',
             // Default filter for generic ingestion

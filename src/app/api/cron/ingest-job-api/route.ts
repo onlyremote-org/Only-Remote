@@ -100,7 +100,7 @@ export async function GET(req: Request) {
 
             const response = await fetch(url, {
                 headers: {
-                    'x-rapidapi-key': API_KEY,
+                    'x-rapidapi-key': API_KEY || '',
                     'x-rapidapi-host': API_HOST,
                 },
             })
