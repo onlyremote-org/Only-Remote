@@ -23,7 +23,11 @@ export async function fetchAggregatedJobs(params: FetchJobsParams & { sources?: 
         // if (sources.includes('himalayas')) promises.push(fetchHimalayasJobs(params))
         if (sources.includes('openwebninja')) promises.push(fetchOpenWebNinjaJobs(params))
     }
-    if (sources.includes('fantastic-jobs')) promises.push(fetchActiveJobs(params))
+    // NOTE: fetchActiveJobs makes LIVE API calls using ACTIVE_JOBS_API_KEY (key_1).
+    // All active-jobs-db data is now ingested via cron and served from the DB via db-search.ts.
+    // Keeping this enabled burns through the 25 req/month quota on every user search.
+    // Uncomment only if you need real-time results that the cron hasn't ingested yet.
+    // if (sources.includes('fantastic-jobs')) promises.push(fetchActiveJobs(params))
     if (sources.includes('remote-intern')) promises.push(fetchRemoteInternJobs(params))
     if (sources.includes('job-feed-sponsorship')) promises.push(fetchSponsorshipJobs(params))
     if (sources.includes('internal')) promises.push(fetchInternalJobs(params))

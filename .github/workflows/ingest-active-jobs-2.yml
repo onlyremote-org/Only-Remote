@@ -1,9 +1,9 @@
-name: "Cron: Ingest Active Jobs DB 2.0"
+name: "Cron: Ingest Active Jobs DB (Visa Sponsorship)"
 
 on:
   schedule:
-    # Run every 3 days at midnight UTC (0 0 */3 * *)
-    - cron: '0 0 */3 * *'
+    # Run every odd day of the month at 2:00 PM UTC (Key 2 rotation)
+    - cron: '0 14 1-31/2 * *'
   # Allow manual trigger for testing
   workflow_dispatch:
 

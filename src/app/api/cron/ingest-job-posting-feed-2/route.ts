@@ -1,44 +1,57 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { checkFeedQuota, recordFeedQuotaUsage } from '@/lib/jobs/quota-tracker'
 
-// CRON JOB: Run this every 7 days (Weekly) to respect the 5 requests/month limit.
-// Limit: 500 jobs per run.
+// CRON JOB: Job Posting Feed 2
+// Provider: job-posting-feed-api.p.rapidapi.com
+// Endpoint: /active-ats
+// Hard Limit: 5 requests / month
+// Fetches up to 500 jobs per run and filters strictly for remote jobs.
 
-const API_KEY = process.env.JOB_POSTING_FEED_API_KEY
+const API_KEY = process.env.JOB_FEED_2_API_KEY!
 const API_HOST = 'job-posting-feed-api.p.rapidapi.com'
-const BASE_URL = `https://${API_HOST}/active-ats-6m`
+const BASE_URL = `https://${API_HOST}/active-ats`
+
+export const maxDuration = 60
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // 1. Check if monthly request quota (5 requests) has been reached
+    const quota = await checkFeedQuota('feed_2')
+    if (!quota.allowed) {
+        console.log(`[Job Posting Feed 2] ${quota.reason}`)
+        return NextResponse.json({
+            success: true,
+            quota_paused: true,
+            message: quota.reason,
+            month: quota.month,
+            requests_used: quota.requestsUsed,
+        })
+    }
+
     try {
         const queryParams = new URLSearchParams({
-            limit: '500',
-            offset: '0',
-            // User provided filter: "Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing" OR "Marketing"
-            title_filter: '"Customer Support" OR "Operations" OR "Project Manager" OR "Content Writing" OR "Marketing"',
-            // remote: 'true', // The user requested remote jobs.
-            // Using ai_work_arrangement_filter for potentially better accuracy if available, but classic 'remote=true' is safer for now based on docs "Set to 'true' to include remote jobs only".
-            remote: 'true',
-            include_ai: 'true',
-            description_type: 'text',
+            description_format: 'text',
+            include_basic_organization_details: 'true',
         })
 
         const url = `${BASE_URL}?${queryParams.toString()}`
-        console.log(`[Ingest Job Feed] Fetching: ${url}`)
+        console.log(`[Job Posting Feed 2] Fetching: ${url}`)
 
         const response = await fetch(url, {
             headers: {
-                'x-rapidapi-key': API_KEY || '',
+                'x-rapidapi-key': API_KEY,
                 'x-rapidapi-host': API_HOST,
             },
         })
 
         if (!response.ok) {
             const errBody = await response.text()
-            console.error(`[Ingest Job Feed] API Request Failed: ${response.status} ${response.statusText} - ${errBody}`)
+            console.error(`[Job Posting Feed 2] API Request Failed: ${response.status} ${response.statusText} - ${errBody}`)
             return NextResponse.json({ 
                 error: 'Upstream API Failed', 
                 upstream_status: response.status, 
@@ -48,41 +61,86 @@ export async function GET(req: Request) {
 
         const jobs = await response.json()
         if (!Array.isArray(jobs)) {
-            console.error('[Ingest Job Feed] Unexpected response format (not array)')
+            console.error('[Job Posting Feed 2] Unexpected response format (not array)')
             return NextResponse.json({ error: 'Invalid Response Format' }, { status: 502 })
         }
 
-        console.log(`[Ingest Job Feed] Fetched ${jobs.length} jobs. Inserting into Supabase...`)
+        console.log(`[Job Posting Feed 2] Fetched ${jobs.length} jobs. Filtering strictly for remote jobs...`)
+
+        // Strict filter to guarantee only remote jobs are ingested
+        const remoteJobs = jobs.filter((job: any) => {
+            const arrangement = (job.ai_work_arrangement || '').toLowerCase()
+            
+            // 1. Explicitly reject on-site or hybrid roles
+            if (arrangement === 'on-site' || arrangement === 'hybrid') {
+                return false
+            }
+
+            // 2. Accept confirmed remote arrangements
+            if (arrangement === 'remote ok' || arrangement === 'remote solely') {
+                return true
+            }
+
+            // 3. Accept if explicit remote location is declared
+            if (job.ai_remote_location) {
+                return true
+            }
+
+            // 4. Accept if title explicitly declares remote
+            const title = (job.title || '').toLowerCase()
+            if (title.includes('remote') || title.includes('(remote)') || title.includes('[remote]')) {
+                return true
+            }
+
+            // 5. Check description for unambiguous remote confirmation
+            const desc = (job.description_text || '').toLowerCase()
+            if (desc.includes('100% remote') || desc.includes('fully remote') || desc.includes('work from anywhere')) {
+                return true
+            }
+
+            return false
+        })
+
+        console.log(`[Job Posting Feed 2] Filtered down to ${remoteJobs.length} strictly remote jobs. Inserting into Supabase...`)
 
         const supabase = createAdminClient()
 
         // Transform and Upsert
-        const dbJobs = jobs.map((job: any) => ({
-            external_id: job.id,
-            title: job.title,
-            company_name: job.organization,
-            company_logo: job.organization_logo || null,
-            // Location fallback logic
-            location: job.cities_derived && job.cities_derived.length > 0
-                ? job.cities_derived.join(', ')
-                : (job.countries_derived && job.countries_derived.length > 0 ? job.countries_derived.join(', ') : 'Remote'),
+        const dbJobs = remoteJobs.map((job: any) => {
+            let locationString = 'Remote'
+            if (job.ai_remote_location) {
+                locationString = `Remote (${job.ai_remote_location})`
+            } else if (job.cities_derived && job.cities_derived.length > 0) {
+                locationString = `${job.cities_derived.join(', ')} (Remote)`
+            } else if (job.countries_derived && job.countries_derived.length > 0) {
+                locationString = `${job.countries_derived.join(', ')} (Remote)`
+            }
 
-            // Salary logic (checking AI fields first)
-            salary_range: job.ai_salary_value
-                ? `${job.ai_salary_currency || '$'}${job.ai_salary_value.toLocaleString()} ${job.ai_salary_unittext || ''}`
-                : (job.salary_raw ? JSON.stringify(job.salary_raw) : null), // Fallback to raw if complex
-
-            description: job.description_text || 'No description available.',
-            apply_url: job.url,
-            tags: [
+            const tags = [
                 ...(job.ai_keywords || []).slice(0, 5),
-                job.employment_type ? job.employment_type[0] : null,
-                'Job Posting Feed'
-            ].filter(Boolean),
-            source: 'job-posting-feed',
-            created_at: new Date().toISOString(),
-            is_featured: false,
-        }))
+                job.employment_type ? (Array.isArray(job.employment_type) ? job.employment_type[0] : job.employment_type) : null,
+                job.ai_visa_sponsorship ? 'Visa Sponsorship' : null,
+                'Remote',
+                'Job Posting Feed 2'
+            ].filter(Boolean)
+
+            return {
+                external_id: `job-feed-2-${job.id}`,
+                title: job.title,
+                company_name: job.organization || 'Confidential Company',
+                company_logo: job.organization_logo || null,
+                location: locationString,
+                salary_range: job.ai_salary_value
+                    ? `${job.ai_salary_currency || '$'}${job.ai_salary_value.toLocaleString()} ${job.ai_salary_unit_text || ''}`.trim()
+                    : null,
+                description: job.description_text || 'No description available.',
+                apply_url: job.url,
+                tags: tags,
+                source: 'job-posting-feed-2',
+                created_at: new Date().toISOString(),
+                is_featured: false,
+            }
+        })
 
         const { error } = await supabase.from('jobs').upsert(dbJobs, {
             onConflict: 'external_id',
@@ -90,13 +148,24 @@ export async function GET(req: Request) {
         })
 
         if (error) {
-            console.error('[Ingest Job Feed] Supabase Upsert Error:', error)
-            return NextResponse.json({ error: 'Database Write Failed' }, { status: 500 })
+            console.error('[Job Posting Feed 2] Supabase Upsert Error:', error)
+            return NextResponse.json({ error: 'Database Write Failed', details: error.message }, { status: 500 })
         }
 
-        return NextResponse.json({ success: true, count: jobs.length })
-    } catch (error) {
-        console.error('[Ingest Job Feed] Internal Error:', error)
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+        // 2. Record request and jobs consumed
+        await recordFeedQuotaUsage('feed_2', remoteJobs.length)
+
+        return NextResponse.json({ 
+            success: true, 
+            source: 'job-posting-feed-2',
+            total_fetched: jobs.length,
+            remote_ingested: remoteJobs.length,
+            month: quota.month,
+            requests_used: quota.requestsUsed + 1,
+        })
+    } catch (error: any) {
+        console.error('[Job Posting Feed 2] Internal Error:', error)
+        return NextResponse.json({ error: 'Internal Server Error', details: error?.message }, { status: 500 })
     }
 }
+

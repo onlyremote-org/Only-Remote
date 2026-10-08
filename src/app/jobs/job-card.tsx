@@ -132,19 +132,18 @@ export function JobCard({ job, isSaved: initialSaved = false, userName = '', mat
                             if (!t || t === job.location || t === job.job_type) return false
                             const lower = t.toLowerCase().trim()
                             const sourceLower = (job.source || '').toLowerCase().trim()
+                            const HIDDEN_TAGS = new Set([
+                                'ats-job', 'ats job', 'job-api', 'job api', 'remote-jobs-api',
+                                'job posting feed', 'job posting feed 1', 'job posting feed 2',
+                                'job-posting-feed-1', 'job-posting-feed-2',
+                                'active jobs db', 'active jobs db 2.0', 'active jobs db 3.0', 'active jobs db 4.0',
+                                'active interns', 'career site', 'remote jobs api',
+                            ])
                             return (
                                 lower !== sourceLower &&
                                 lower.replace(/[-_]/g, ' ') !== sourceLower.replace(/[-_]/g, ' ') &&
                                 !lower.includes('api') &&
-                                lower !== 'ats-job' &&
-                                lower !== 'ats job' &&
-                                lower !== 'job-api' &&
-                                lower !== 'job api' &&
-                                lower !== 'remote-jobs-api' &&
-                                lower !== 'remote jobs api' &&
-                                lower !== 'job posting feed' &&
-                                lower !== 'active interns' &&
-                                lower !== 'career site'
+                                !HIDDEN_TAGS.has(lower)
                             )
                         })
                         .slice(0, 2)

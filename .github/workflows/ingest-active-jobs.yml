@@ -1,9 +1,9 @@
-name: "Cron: Ingest Active Jobs DB (Older Version)"
+name: "Cron: Ingest Active Jobs DB (Entry Level)"
 
 on:
   schedule:
-    # Run every 2 days at 1:00 AM UTC to stagger from 2.0
-    - cron: '0 1 */2 * *'
+    # Run every odd day of the month at 2:00 AM UTC (Key 1 rotation)
+    - cron: '0 2 1-31/2 * *'
   # Allow manual trigger for testing
   workflow_dispatch:
 

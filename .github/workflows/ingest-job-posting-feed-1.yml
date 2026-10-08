@@ -1,20 +1,21 @@
-name: "Cron: Ingest Sponsorship Jobs (Weekly)"
+name: "Cron: Ingest Job Posting Feed 1 (Weekly)"
 
 on:
   schedule:
-    # Run every Sunday at 5:00 AM UTC (staggered)
-    # This is to respect the 5 API requests per month limit.
-    - cron: '0 5 * * 0'
+    # Run every Tuesday at 6:00 AM UTC (Peak HR posting day)
+    - cron: '0 6 * * 2'
+    # Run on Day 28 of every month at 6:00 AM UTC (Top-up for 5th request in 4-week months)
+    - cron: '0 6 28 * *'
   # Allow manual trigger for testing
   workflow_dispatch:
 
 jobs:
-  ingest-sponsorship-jobs:
+  ingest-job-posting-feed-1:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Ingestion API
         run: |
-          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "${{ secrets.APP_URL }}/api/cron/ingest-sponsorship-jobs" -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
+          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "${{ secrets.APP_URL }}/api/cron/ingest-job-posting-feed-1" -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
           
           echo "Response Body:"
           cat response.json

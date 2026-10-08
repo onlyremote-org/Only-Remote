@@ -4,6 +4,9 @@ import { NextResponse } from 'next/server'
 // CRON JOB: Run this every 2 days.
 // Public API: https://remotive.com/api/remote-jobs
 
+export const maxDuration = 60
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

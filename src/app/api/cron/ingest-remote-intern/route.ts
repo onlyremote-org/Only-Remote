@@ -8,6 +8,9 @@ const API_KEY = process.env.REMOTE_JOB_INTERN_API_KEY
 const API_HOST = 'remote-jobs1.p.rapidapi.com'
 const BASE_URL = `https://${API_HOST}/jobs`
 
+export const maxDuration = 60
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

@@ -1,0 +1,24 @@
+name: "Cron: Ingest Active Jobs DB (Remote Batch B)"
+
+on:
+  schedule:
+    # Run every even day of the month at 2:15 PM UTC (Key 2 rotation - offset to avoid race with route 2)
+    - cron: '15 14 2-30/2 * *'
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  ingest-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Ingestion API
+        run: |
+          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "${{ secrets.APP_URL }}/api/cron/ingest-active-jobs-4" -H "Authorization: Bearer ${{ secrets.CRON_JOB_ACTIVE_DB }}")
+          
+          echo "Response Body:"
+          cat response.json
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "::error::API Failed with status $HTTP_STATUS."
+            exit 1
+          fi

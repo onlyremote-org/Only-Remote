@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 
 // CRON JOB: Run this every 7 days (Weekly) to respect the 200 jobs/month limit.
@@ -9,6 +8,9 @@ import { NextResponse } from 'next/server'
 const API_KEY = process.env.REMOTE_JOBS_API_KEY
 const API_HOST = 'remote-jobs1.p.rapidapi.com'
 const BASE_URL = `https://${API_HOST}/jobs`
+
+export const maxDuration = 60
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
     if (req.headers.get('Authorization') !== `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`) {
@@ -48,23 +50,7 @@ export async function GET(req: Request) {
 
         console.log(`[Ingest Remote Jobs] Fetched ${jobs.length} jobs. Inserting into Supabase...`)
 
-        const cookieStore = await cookies()
-        const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.SUPABASE_SERVICE_ROLE_KEY!,
-            {
-                cookies: {
-                    getAll() { return cookieStore.getAll() },
-                    setAll(cookiesToSet) {
-                        try {
-                            cookiesToSet.forEach(({ name, value, options }) =>
-                                cookieStore.set(name, value, options)
-                            )
-                        } catch { }
-                    },
-                },
-            }
-        )
+        const supabase = createAdminClient()
 
         // Transform and Upsert
         const dbJobs = jobs.map((job: any) => ({
