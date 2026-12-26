@@ -2,7 +2,7 @@ import { aiClient } from './client'
 import { ResumeAnalysisResponse } from './types'
 import * as Sentry from '@sentry/nextjs'
 import OpenAI from 'openai'
-import { getActiveModels } from './models-resolver'
+import { getActiveModels, getActiveGroqModels, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from './models-resolver'
 
 export async function analyzeResumeForAts(resumeText: string): Promise<ResumeAnalysisResponse | null> {
   // Safety First: Redact PII before sending to AI
@@ -165,9 +165,72 @@ CRITICAL INSTRUCTIONS FOR 'improvement':
       return await tryGroqDirect(prompt);
   } catch (groqError) {
       console.error('Groq Failover also failed:', groqError)
-      Sentry.captureException(groqError, { extra: { context: 'Resume Analysis Groq Failover' } });
-      throw new Error(`Analysis failed across all providers. Last error: ${groqError instanceof Error ? groqError.message : String(groqError)}`)
+      // 3rd fallback: private local Ollama API (server-only env vars)
+      console.log('Switching to 3rd Failover Engine (Local Ollama)...')
+      try {
+          return await tryOllamaDirect(prompt);
+      } catch (ollamaError) {
+          console.error('Local Ollama Failover also failed:', ollamaError)
+          Sentry.captureException(ollamaError, { extra: { context: 'Resume Analysis Ollama Failover' } });
+          throw new Error(`Analysis failed across all providers. Last error: ${ollamaError instanceof Error ? ollamaError.message : String(ollamaError)}`)
+      }
   }
+}
+
+async function tryOllamaDirect(prompt: string): Promise<ResumeAnalysisResponse | null> {
+    const ollamaKey = process.env.OLLAMA_API;
+    if (!LOCAL_OLLAMA_BASE_URL || !ollamaKey) {
+        throw new Error("OLLAMA_BASE_URL or OLLAMA_API not configured for 3rd failover.");
+    }
+
+    const ollamaClient = new OpenAI({
+        baseURL: LOCAL_OLLAMA_BASE_URL,
+        apiKey: 'ollama',
+        maxRetries: 0,
+        defaultHeaders: {
+            'x-api-key': ollamaKey,
+        },
+    });
+
+    let lastError = null;
+    for (const model of FALLBACK_OLLAMA_MODELS) {
+        try {
+            console.log(`Attempting Local Ollama fallback analysis with model: ${model}`);
+            const completion = await ollamaClient.chat.completions.create({
+                model,
+                messages: [
+                    { role: 'system', content: 'You are a strict ATS resume analyzer. Output valid JSON only. Do not output markdown blocks.' },
+                    { role: 'user', content: prompt },
+                ],
+                // Higher token budget because gemma4:12b / qwen3.5:4b emit reasoning tokens first
+                max_tokens: 4500,
+                response_format: { type: 'json_object' },
+            }, { timeout: 45000 });
+
+            const content = completion.choices[0]?.message?.content;
+            if (!content) continue;
+
+            let jsonString = content.replace(/```json\n?|```/g, '').trim();
+            const firstOpen = jsonString.indexOf('{');
+            const lastClose = jsonString.lastIndexOf('}');
+            if (firstOpen !== -1 && lastClose !== -1 && lastClose > firstOpen) {
+                jsonString = jsonString.substring(firstOpen, lastClose + 1);
+            }
+
+            const result = JSON.parse(jsonString) as ResumeAnalysisResponse;
+            if (typeof result.overall_score !== 'number') result.overall_score = 0;
+            result.overall_score = Math.max(0, Math.min(100, result.overall_score));
+            if (!result.extracted_skills) result.extracted_skills = [];
+
+            console.log(`Local Ollama Fallback Analysis Success with ${model}`);
+            return result;
+        } catch (error) {
+            console.warn(`Local Ollama model ${model} failed during analysis:`, error);
+            lastError = error;
+        }
+    }
+
+    throw lastError || new Error("All Local Ollama fallback models failed during analysis.");
 }
 
 async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | null> {
@@ -181,12 +244,7 @@ async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | n
         apiKey: groqKey,
     });
 
-    const models = [
-        'llama-3.3-70b-versatile',
-        'llama-3.1-8b-instant',
-        'llama3-70b-8192',
-        'llama3-8b-8192'
-    ];
+    const models = await getActiveGroqModels();
 
     let lastError = null;
     for (const model of models) {

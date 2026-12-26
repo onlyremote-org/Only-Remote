@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import OpenAI from 'openai'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getActiveGroqModels, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
 
 export const maxDuration = 300 // 5 minutes for deep content
 
@@ -99,15 +100,21 @@ export async function GET(req: Request) {
             apiKey: apiKey,
         })
 
-        // 3. Generate Content
-        console.log(`Generating blog post via Groq for topic: ${selectedTopic.title}`)
+        // 3. Generate Content (try verified Groq models from system_settings in order)
+        const groqModels = await getActiveGroqModels()
+        let content: string | null = null
+        let lastGroqError: any = null
 
-        const completion = await openai.chat.completions.create({
-            model: 'llama-3.3-70b-versatile',
-            messages: [
-                {
-                    role: 'system',
-                    content: `You are the Lead Career Strategist for onlyremote.org. 
+        for (const model of groqModels) {
+            try {
+                console.log(`Generating blog post via Groq (${model}) for topic: ${selectedTopic.title}`)
+
+                const completion = await openai.chat.completions.create({
+                    model,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: `You are the Lead Career Strategist for onlyremote.org. 
                     Your goal is to write a highly authoritative, deep-dive article between 1200 and 1800 words.
                     
                     CRITICAL BRANDING RULES:
@@ -125,14 +132,57 @@ export async function GET(req: Request) {
                     5. Format with short, punchy paragraphs.
                     
                     Do NOT include the title in the body.`
-                },
-                { role: 'user', content: selectedTopic.prompt }
-            ],
-            temperature: 0.7,
-        })
+                        },
+                        { role: 'user', content: selectedTopic.prompt }
+                    ],
+                    temperature: 0.7,
+                })
 
-        const content = completion.choices[0]?.message?.content
-        if (!content) throw new Error('AI failed to generate content')
+                content = completion.choices[0]?.message?.content || null
+                if (content) break
+            } catch (err: any) {
+                console.warn(`Blog generation failed with Groq model ${model}:`, err?.message || err)
+                lastGroqError = err
+            }
+        }
+
+        // Fallback to private Local Ollama API if all Groq models failed
+        if (!content && LOCAL_OLLAMA_BASE_URL && process.env.OLLAMA_API) {
+            const ollamaClient = new OpenAI({
+                baseURL: LOCAL_OLLAMA_BASE_URL,
+                apiKey: 'ollama',
+                maxRetries: 0,
+                defaultHeaders: {
+                    'x-api-key': process.env.OLLAMA_API,
+                },
+            })
+
+            for (const model of FALLBACK_OLLAMA_MODELS) {
+                try {
+                    console.log(`Generating blog post via Local Ollama fallback (${model}) for topic: ${selectedTopic.title}`)
+                    const completion = await ollamaClient.chat.completions.create({
+                        model,
+                        messages: [
+                            {
+                                role: 'system',
+                                content: `You are the Lead Career Strategist for onlyremote.org. Write a detailed, authoritative article between 1200 and 1800 words in Markdown (## H2, ### H3, **bold**, bulleted lists, blockquotes >). Always write the platform name as "onlyremote.org". Do NOT include the title in the body.`
+                            },
+                            { role: 'user', content: selectedTopic.prompt }
+                        ],
+                        temperature: 0.7,
+                        max_tokens: 4500,
+                    }, { timeout: 120000 })
+
+                    content = completion.choices[0]?.message?.content || null
+                    if (content) break
+                } catch (err: any) {
+                    console.warn(`Blog generation failed with Local Ollama model ${model}:`, err?.message || err)
+                    lastGroqError = err
+                }
+            }
+        }
+
+        if (!content) throw lastGroqError || new Error('AI failed to generate content across all Groq models')
 
         // 4. Generate metadata and slug
         const slug = selectedTopic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')

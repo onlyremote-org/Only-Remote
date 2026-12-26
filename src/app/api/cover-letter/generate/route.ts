@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
 import * as Sentry from '@sentry/nextjs'
-import { getActiveModels } from '@/lib/ai/models-resolver'
+import { getActiveModels, getActiveGroqModels, OPENROUTER_AUTO_FREE_MODEL, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
 
 export const maxDuration = 60
 
@@ -13,6 +13,13 @@ export async function POST(req: Request) {
         const { createClient } = await import('@/lib/supabase/server')
         const supabase = await createClient()
         const { data: { user } } = await supabase.auth.getUser()
+
+        if (!user) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized' },
+                { status: 401 }
+            )
+        }
 
         let userResumeContext = ''
         if (user) {
@@ -101,15 +108,18 @@ export async function POST(req: Request) {
 
         const envModels = await getActiveModels()
         
-        // Load Balancer: Shuffle the list to spread rate limit usage across models
-        const shuffledModels = [...envModels].sort(() => Math.random() - 0.5);
+        // Keep openrouter/free first; shuffle only the remaining fallback models
+        const fallbackPool = envModels
+            .filter((m) => m !== OPENROUTER_AUTO_FREE_MODEL)
+            .sort(() => Math.random() - 0.5)
+        const prioritizedModels = [OPENROUTER_AUTO_FREE_MODEL, ...fallbackPool]
 
         let content = ''
         let lastError = null
         let attempts = 0
         const maxOpenRouterAttempts = 2
 
-        for (const model of shuffledModels) {
+        for (const model of prioritizedModels) {
             if (attempts >= maxOpenRouterAttempts) {
                 console.log(`[Cover Letter] Reached max OpenRouter attempts (${maxOpenRouterAttempts}). Switching to Groq fallback early to save UX.`)
                 break
@@ -150,8 +160,15 @@ export async function POST(req: Request) {
                 content = await tryGroqDirectCoverLetter(prompt);
             } catch (groqError) {
                 console.error('Groq Failover also failed:', groqError)
-                Sentry.captureException(groqError, { extra: { context: 'Cover Letter Groq Failover' } });
-                throw lastError || new Error(`Cover letter generation failed across all providers. Last error: ${groqError instanceof Error ? groqError.message : String(groqError)}`)
+                // 3rd fallback: private local Ollama API (server-only env vars)
+                console.log('Switching to 3rd Failover Engine (Local Ollama)...')
+                try {
+                    content = await tryOllamaDirectCoverLetter(prompt);
+                } catch (ollamaError) {
+                    console.error('Local Ollama Failover also failed:', ollamaError)
+                    Sentry.captureException(ollamaError, { extra: { context: 'Cover Letter Ollama Failover' } });
+                    throw lastError || new Error(`Cover letter generation failed across all providers. Last error: ${ollamaError instanceof Error ? ollamaError.message : String(ollamaError)}`)
+                }
             }
         }
 
@@ -187,12 +204,7 @@ async function tryGroqDirectCoverLetter(prompt: string): Promise<string> {
         apiKey: groqKey,
     });
 
-    const models = [
-        'llama-3.3-70b-versatile',
-        'llama-3.1-8b-instant',
-        'llama3-70b-8192',
-        'llama3-8b-8192'
-    ];
+    const models = await getActiveGroqModels();
 
     let lastError = null;
     for (const model of models) {
@@ -218,4 +230,47 @@ async function tryGroqDirectCoverLetter(prompt: string): Promise<string> {
     }
 
     throw lastError || new Error("All Groq fallback models failed.");
+}
+
+async function tryOllamaDirectCoverLetter(prompt: string): Promise<string> {
+    const ollamaKey = process.env.OLLAMA_API;
+    if (!LOCAL_OLLAMA_BASE_URL || !ollamaKey) {
+        throw new Error("OLLAMA_BASE_URL or OLLAMA_API not configured for 3rd failover.");
+    }
+
+    const ollamaClient = new OpenAI({
+        baseURL: LOCAL_OLLAMA_BASE_URL,
+        apiKey: 'ollama',
+        maxRetries: 0,
+        defaultHeaders: {
+            'x-api-key': ollamaKey,
+        },
+    });
+
+    let lastError = null;
+    for (const model of FALLBACK_OLLAMA_MODELS) {
+        try {
+            console.log(`Attempting Local Ollama fallback with model: ${model}`);
+            const completion = await ollamaClient.chat.completions.create({
+                model,
+                messages: [
+                    { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
+                    { role: 'user', content: prompt },
+                ],
+                // Higher token budget because gemma4:12b / qwen3.5:4b emit reasoning tokens first
+                max_tokens: 2500,
+            }, { timeout: 45000 });
+
+            const content = completion.choices[0]?.message?.content || '';
+            if (content) {
+                console.log(`Local Ollama Fallback Success with ${model}`);
+                return content;
+            }
+        } catch (error) {
+            console.warn(`Local Ollama model ${model} failed:`, error);
+            lastError = error;
+        }
+    }
+
+    throw lastError || new Error("All Local Ollama fallback models failed.");
 }
