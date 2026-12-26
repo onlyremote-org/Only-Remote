@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import OpenAI from 'openai'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -166,6 +167,8 @@ export async function GET(req: Request) {
         }).select().single()
 
         if (insertError) throw insertError
+
+        revalidatePath('/blog')
 
         return NextResponse.json({ success: true, post: data })
 

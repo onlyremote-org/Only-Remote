@@ -71,9 +71,19 @@ export async function GET(request: Request) {
 
                     // Redirect to onboarding for new users
                     return NextResponse.redirect(`${baseUrl}/onboarding`)
-                } else if (!profile.onboarding_completed) {
-                    // Redirect to onboarding if incomplete
-                    return NextResponse.redirect(`${baseUrl}/onboarding`)
+                } else {
+                    // Backfill onboarding_completed into auth metadata for existing users
+                    // so middleware avoids querying the profiles table on every request
+                    if (user.user_metadata?.onboarding_completed === undefined) {
+                        await supabase.auth.updateUser({
+                            data: { onboarding_completed: Boolean(profile.onboarding_completed) }
+                        })
+                    }
+
+                    if (!profile.onboarding_completed) {
+                        // Redirect to onboarding if incomplete
+                        return NextResponse.redirect(`${baseUrl}/onboarding`)
+                    }
                 }
             }
 

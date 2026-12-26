@@ -2,6 +2,23 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+    const pathname = request.nextUrl.pathname
+    const isOnboarding = pathname.startsWith('/onboarding')
+    const isDashboard = pathname.startsWith('/dashboard')
+
+    // Fast path: skip creating a Supabase client or making any auth network call
+    // when the request has no Supabase auth cookie (guests, crawlers, bots).
+    const hasAuthCookie = request.cookies
+        .getAll()
+        .some((cookie) => cookie.name.startsWith('sb-'))
+
+    if (!hasAuthCookie) {
+        if (isOnboarding || isDashboard) {
+            return NextResponse.redirect(new URL('/login', request.url))
+        }
+        return NextResponse.next()
+    }
+
     let response = NextResponse.next({
         request: {
             headers: request.headers,
@@ -64,9 +81,6 @@ export async function middleware(request: NextRequest) {
         // Strict Protection:
         // If user is NOT logged in, block access to protected routes.
         // This prevents the "fill form -> submit -> fail" loop for users with lost sessions (e.g. from failed magic links).
-        const isOnboarding = request.nextUrl.pathname.startsWith('/onboarding')
-        const isDashboard = request.nextUrl.pathname.startsWith('/dashboard')
-
         if (isOnboarding || isDashboard) {
             return NextResponse.redirect(new URL('/login', request.url))
         }
@@ -88,8 +102,7 @@ export async function middleware(request: NextRequest) {
             isCompleted = profile?.onboarding_completed
         }
 
-        const isOnboarding = request.nextUrl.pathname.startsWith('/onboarding')
-        const isAuthRoute = request.nextUrl.pathname.startsWith('/auth') || request.nextUrl.pathname.startsWith('/verify-email')
+        const isAuthRoute = pathname.startsWith('/auth') || pathname.startsWith('/verify-email')
 
 
         // If not completed and not on onboarding (and not an auth route), redirect to onboarding
@@ -103,7 +116,7 @@ export async function middleware(request: NextRequest) {
         }
 
         // Redirect authenticated users from landing page to jobs
-        if (request.nextUrl.pathname === '/') {
+        if (pathname === '/') {
             return NextResponse.redirect(new URL('/jobs', request.url))
         }
     }
@@ -114,13 +127,15 @@ export async function middleware(request: NextRequest) {
 export const config = {
     matcher: [
         /*
-         * Match all request paths except for the ones starting with:
+         * Match all request paths except for:
          * - api (API routes)
+         * - monitoring (Sentry tunnel route)
+         * - sitemap.xml, robots.txt, manifest.json (metadata files)
          * - _next/static (static files)
          * - _next/image (image optimization files)
          * - favicon.ico (favicon file)
-         * Feel free to modify this pattern to include more paths.
+         * - static asset extensions
          */
-        '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!api|monitoring|sitemap\\.xml|robots\\.txt|manifest\\.json|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|xml|txt|woff|woff2|css|js)$).*)',
     ],
 }

@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { getJob } from '@/lib/api/jobs'
 import { Metadata } from 'next'
 
+export const revalidate = 3600
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
   const job = await getJob(id)

@@ -1,14 +1,34 @@
+'use client'
+
 import Link from 'next/link'
 import Image from 'next/image'
-import { createClient } from '@/lib/supabase/server'
+import { useEffect, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
 import { signout } from '@/app/auth/actions'
 
+export default function Navbar() {
+    const [hasUser, setHasUser] = useState(false)
+    const [checked, setChecked] = useState(false)
 
-export default async function Navbar() {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    useEffect(() => {
+        const supabase = createClient()
+
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            setHasUser(Boolean(session?.user))
+            setChecked(true)
+        })
+
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((_event, session) => {
+            setHasUser(Boolean(session?.user))
+            setChecked(true)
+        })
+
+        return () => {
+            subscription.unsubscribe()
+        }
+    }, [])
 
     return (
         <nav className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md">
@@ -16,7 +36,7 @@ export default async function Navbar() {
                 <div className="flex h-16 justify-between items-center">
                     <div className="flex items-center gap-8">
                         {/* Mobile Sign In - Left Side */}
-                        {!user && (
+                        {checked && !hasUser && (
                             <Link
                                 href="/login"
                                 className="block sm:hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -38,7 +58,6 @@ export default async function Navbar() {
                                         priority
                                         suppressHydrationWarning
                                     />
-
                                 </div>
                             </Link>
                         </div>
@@ -51,7 +70,7 @@ export default async function Navbar() {
                                 Blog
                             </Link>
 
-                            {user && (
+                            {hasUser && (
                                 <Link
                                     href="/jobs"
                                     className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
@@ -61,9 +80,10 @@ export default async function Navbar() {
                             )}
                         </div>
                     </div>
-                    <div className="flex items-center gap-4">
-                        {/* ThemeToggle removed */}
-                        {user ? (
+                    <div className="flex items-center gap-4 min-h-[36px]">
+                        {!checked ? (
+                            <div className="h-9 w-28" aria-hidden="true" />
+                        ) : hasUser ? (
                             <>
                                 <Link
                                     href="/dashboard"

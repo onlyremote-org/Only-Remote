@@ -1,4 +1,5 @@
-import { createClient } from '@/lib/supabase/server'
+import { cache } from 'react'
+import { createPublicClient } from '@/lib/supabase/public'
 
 export interface Job {
     id: string
@@ -14,7 +15,7 @@ export interface Job {
 }
 
 export async function getJobs(): Promise<Job[]> {
-    const supabase = await createClient()
+    const supabase = createPublicClient()
 
     const { data: jobs, error } = await supabase
         .from('jobs')
@@ -71,8 +72,8 @@ export async function getJobs(): Promise<Job[]> {
     return jobs
 }
 
-export async function getJob(id: string): Promise<Job | null> {
-    const supabase = await createClient()
+export const getJob = cache(async (id: string): Promise<Job | null> => {
+    const supabase = createPublicClient()
 
     const { data: job, error } = await supabase
         .from('jobs')
@@ -124,4 +125,4 @@ export async function getJob(id: string): Promise<Job | null> {
     }
 
     return job
-}
+})

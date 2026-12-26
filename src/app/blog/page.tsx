@@ -1,8 +1,10 @@
-import { createClient } from '@/lib/supabase/server'
+import { createPublicClient } from '@/lib/supabase/public'
 import { BlogPost } from '@/lib/blog/types'
 import Link from 'next/link'
 import { Calendar, Clock, User, ArrowRight } from 'lucide-react'
 import BlogImage from '@/components/blog/BlogImage'
+
+export const revalidate = 3600
 
 export const metadata = {
     title: 'Blog | Only Remote Insights',
@@ -10,7 +12,7 @@ export const metadata = {
 }
 
 async function getPosts() {
-    const supabase = await createClient()
+    const supabase = createPublicClient()
     const { data, error } = await supabase
         .from('posts')
         .select('*')

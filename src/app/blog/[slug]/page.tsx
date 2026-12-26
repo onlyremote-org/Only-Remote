@@ -1,4 +1,5 @@
-import { createClient } from '@/lib/supabase/server'
+import { cache } from 'react'
+import { createPublicClient } from '@/lib/supabase/public'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -8,14 +9,16 @@ import { Calendar, Clock, User, ChevronLeft, Share2 } from 'lucide-react'
 import { Metadata } from 'next'
 import BlogImage from '@/components/blog/BlogImage'
 
+export const revalidate = 3600
+
 interface PostPageProps {
     params: {
         slug: string
     }
 }
 
-async function getPost(slug: string) {
-    const supabase = await createClient()
+const getPost = cache(async (slug: string) => {
+    const supabase = createPublicClient()
     const { data, error } = await supabase
         .from('posts')
         .select('*')
@@ -24,7 +27,7 @@ async function getPost(slug: string) {
     
     if (error || !data) return null
     return data
-}
+})
 
 export async function generateMetadata({ params }: PostPageProps): Promise<Metadata> {
     const { slug } = await params

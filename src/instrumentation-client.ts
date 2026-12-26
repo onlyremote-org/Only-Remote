@@ -14,15 +14,14 @@ Sentry.init({
     blockAllMedia: true,
   })],
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  // Sample 10% of traces to reduce server/tunnel load while keeping performance visibility
+  tracesSampleRate: 0.1,
   // Enable logs to be sent to Sentry
   enableLogs: true,
 
   // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.1,
+  // This sets the sample rate to be 2% to limit tunnel bandwidth and server load.
+  replaysSessionSampleRate: 0.02,
 
   // Define how likely Replay events are sampled when an error occurs.
   replaysOnErrorSampleRate: 1.0,
