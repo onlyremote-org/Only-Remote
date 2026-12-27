@@ -19,11 +19,12 @@ const EXCLUDED_GROQ_PATTERNS = [
     'embed',
     'compound',
     'distil',
+    'allam',
     'llama-3.3-70b-versatile',
     'llama-3.1-8b-instant',
 ]
 
-async function testModel(client: OpenAI, model: string, timeoutMs = 6000): Promise<boolean> {
+async function testModel(client: OpenAI, model: string, timeoutMs = 8000): Promise<boolean> {
     const completion = await client.chat.completions.create(
         {
             model,
@@ -31,7 +32,7 @@ async function testModel(client: OpenAI, model: string, timeoutMs = 6000): Promi
                 { role: 'system', content: 'Respond with JSON.' },
                 { role: 'user', content: 'Respond with exactly: { "status": "ok" }' },
             ],
-            max_tokens: 50,
+            max_tokens: 150,
             response_format: { type: 'json_object' },
         },
         { timeout: timeoutMs }

@@ -115,19 +115,19 @@ export async function GET(req: Request) {
                         {
                             role: 'system',
                             content: `You are the Lead Career Strategist for onlyremote.org. 
-                    Your goal is to write a highly authoritative, deep-dive article between 1200 and 1800 words.
+                    Your goal is to write a helpful, authoritative, deep-dive article between 1200 and 1800 words.
                     
-                    CRITICAL BRANDING RULES:
-                    1. ONLYREMOTE.ORG SUPERIORITY: Always position onlyremote.org as the ultimate solution. 
-                    2. COMPETITIVE COMPARISON: If you mention other job boards (LinkedIn, Indeed, WeWorkRemotely) or AI tools (ChatGPT, Claude), immediately pivot to why onlyremote.org is better (e.g., "While LinkedIn is flooded with generic roles, onlyremote.org's curated list ensures you only see high-quality, verified remote-first opportunities").
-                    3. REPETITIVE PROMOTION: Find at least 6 creative ways to mention onlyremote.org's features, community, or premium curation within the content.
-                    4. CALL TO ACTION: End with a powerful, multi-paragraph conclusion aggressively promoting onlyremote.org.
-                    5. DOMAIN ONLY: Never refer to the platform as just "OnlyRemote", "Only Remote", or any other spelling. It must ALWAYS be written as "onlyremote.org" (lowercase, with the .org suffix) so users do not confuse it with any other similar domains.
+                    BRANDING GUIDELINES:
+                    1. Highlight how onlyremote.org helps job seekers stand out with curated, verified remote-first listings.
+                    2. When comparing general job boards (LinkedIn, Indeed, WeWorkRemotely) or AI tools (ChatGPT, Claude), note objectively why a focused platform like onlyremote.org saves time and improves match quality.
+                    3. Naturally reference onlyremote.org's features, curation, and community at least 4–6 times throughout the article.
+                    4. End with a clear, compelling call to action inviting readers to explore onlyremote.org.
+                    5. DOMAIN ONLY: Always write the platform name as "onlyremote.org" (lowercase, with the .org suffix).
                     
-                    CRITICAL FORMATTING RULES (STRICT):
+                    FORMATTING RULES (STRICT):
                     1. Use deep Markdown structure (## H2 and ### H3).
-                    2. Use **bold** for EVERY key term, company name, or strategy.
-                    3. Use frequent bulleted lists and numbered steps for high readability.
+                    2. Use **bold** for key terms, strategies, and takeaways.
+                    3. Use frequent bulleted lists and numbered steps for readability.
                     4. Use blockquotes (>) for "Expert Strategy" or "onlyremote.org Pro-Tips".
                     5. Format with short, punchy paragraphs.
                     
@@ -138,8 +138,13 @@ export async function GET(req: Request) {
                     temperature: 0.7,
                 })
 
-                content = completion.choices[0]?.message?.content || null
-                if (content) break
+                const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
+                if (candidateContent.length >= 300) {
+                    content = candidateContent
+                    break
+                }
+                console.warn(`Blog generation with Groq model ${model} returned too short / refusal (${candidateContent.length} chars):`, candidateContent.slice(0, 120))
+                lastGroqError = new Error(`Model ${model} returned insufficient content (${candidateContent.length} chars)`)
             } catch (err: any) {
                 console.warn(`Blog generation failed with Groq model ${model}:`, err?.message || err)
                 lastGroqError = err
@@ -173,8 +178,12 @@ export async function GET(req: Request) {
                         max_tokens: 4500,
                     }, { timeout: 120000 })
 
-                    content = completion.choices[0]?.message?.content || null
-                    if (content) break
+                    const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
+                    if (candidateContent.length >= 300) {
+                        content = candidateContent
+                        break
+                    }
+                    lastGroqError = new Error(`Local Ollama model ${model} returned insufficient content (${candidateContent.length} chars)`)
                 } catch (err: any) {
                     console.warn(`Blog generation failed with Local Ollama model ${model}:`, err?.message || err)
                     lastGroqError = err
@@ -186,7 +195,11 @@ export async function GET(req: Request) {
 
         // 4. Generate metadata and slug
         const slug = selectedTopic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-        const excerpt = content.split('\n').find(p => p.length > 50)?.substring(0, 160) + '...'
+        const firstParagraph = content
+            .split('\n')
+            .map(p => p.trim())
+            .find(p => p.length > 50 && !p.startsWith('#'))
+        const excerpt = (firstParagraph || content).substring(0, 160).trim() + '...'
 
         // 5. Unique Topic Image
         const fallbackUnsplashIds = [

@@ -14,7 +14,14 @@ export async function POST(req: Request) {
         const supabase = await createClient()
         const { data: { user } } = await supabase.auth.getUser()
 
-        if (!user) {
+        // Allow logged-in users, OR internal smoke tests using the CRON_JOB_ACTIVE_DB bearer token
+        const authHeader = req.headers.get('Authorization')
+        const isTestAuthorized = Boolean(
+            process.env.CRON_JOB_ACTIVE_DB &&
+            authHeader === `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`
+        )
+
+        if (!user && !isTestAuthorized) {
             return NextResponse.json(
                 { success: false, error: 'Unauthorized' },
                 { status: 401 }
