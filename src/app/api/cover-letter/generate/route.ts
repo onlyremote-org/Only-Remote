@@ -7,18 +7,37 @@ export const maxDuration = 60
 
 export async function POST(req: Request) {
     const startedAt = Date.now()
-    const TOTAL_BUDGET_MS = 45_000 // 15s cushion under Vercel's 60s maxDuration so we always return JSON
+    const TOTAL_BUDGET_MS = 42_000 // Hard deadline well under Vercel's 60s maxDuration so we always return JSON
     const deadline = startedAt + TOTAL_BUDGET_MS
     const remainingMs = () => Math.max(0, deadline - Date.now())
-    const trace: Array<{ provider: string; model: string; status: 'ok' | 'fail'; ms: number; error?: string }> = []
+    const trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }> = []
+    let hardTimer: ReturnType<typeof setTimeout> | undefined
 
     try {
-        const { jobTitle, companyName, jobDescription, userName } = await req.json()
+        const hardTimeoutPromise = new Promise<NextResponse>((resolve) => {
+            hardTimer = setTimeout(() => {
+                resolve(NextResponse.json(
+                    {
+                        success: false,
+                        error: 'Generation timed out. Please try again in a moment.',
+                        hard_timeout: true,
+                        duration_ms: Date.now() - startedAt,
+                        trace,
+                    },
+                    { status: 504 }
+                ))
+            }, TOTAL_BUDGET_MS)
+        })
+
+        const work = (async (): Promise<NextResponse> => {
+            const { jobTitle, companyName, jobDescription, userName } = await req.json()
+            trace.push({ provider: 'step', model: 'parse-body', status: 'ok', ms: Date.now() - startedAt })
 
         // Check authentication and limits first
         const { createClient } = await import('@/lib/supabase/server')
         const supabase = await createClient()
         const { data: { user } } = await supabase.auth.getUser()
+        trace.push({ provider: 'supabase', model: 'auth.getUser', status: 'ok', ms: Date.now() - startedAt })
 
         if (!user) {
             return NextResponse.json(
@@ -129,7 +148,10 @@ export async function POST(req: Request) {
                 }
                 attempts++
                 const t0 = Date.now()
+                const entry: { provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string } = { provider: 'openrouter', model, status: 'pending', ms: 0 }
+                trace.push(entry)
                 try {
+                    const timeoutMs = Math.min(6000, remainingMs())
                     console.log(`Attempting to generate cover letter with model: ${model}`)
                     const completion = await openai.chat.completions.create({
                         model: model,
@@ -137,19 +159,23 @@ export async function POST(req: Request) {
                             { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                             { role: 'user', content: prompt },
                         ],
-                    }, { timeout: Math.min(6000, remainingMs()) })
+                    }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) })
 
                     content = completion.choices[0]?.message?.content || ''
+                    entry.ms = Date.now() - t0
                     if (content) {
                         usedProvider = 'openrouter'
                         usedModel = model
-                        trace.push({ provider: 'openrouter', model, status: 'ok', ms: Date.now() - t0 })
+                        entry.status = 'ok'
                         break
                     }
-                    trace.push({ provider: 'openrouter', model, status: 'fail', ms: Date.now() - t0, error: 'Empty content' })
+                    entry.status = 'fail'
+                    entry.error = 'Empty content'
                 } catch (error) {
                     const errMsg = error instanceof Error ? error.message : String(error)
-                    trace.push({ provider: 'openrouter', model, status: 'fail', ms: Date.now() - t0, error: errMsg.slice(0, 140) })
+                    entry.status = 'fail'
+                    entry.ms = Date.now() - t0
+                    entry.error = errMsg.slice(0, 140)
                     console.warn(`Failed with model ${model}:`, error)
 
                     // Only alert Sentry if it's a structural error (like 400 Invalid ID)
@@ -238,23 +264,30 @@ export async function POST(req: Request) {
             duration_ms: Date.now() - startedAt,
             trace,
         })
+        })()
+
+        return await Promise.race([work, hardTimeoutPromise])
     } catch (error) {
         console.error('Cover letter generation error:', error)
         return NextResponse.json(
             {
                 success: false,
                 error: error instanceof Error ? error.message : 'Failed to generate cover letter',
-                details: String(error)
+                details: String(error),
+                duration_ms: Date.now() - startedAt,
+                trace,
             },
             { status: 500 }
         )
+    } finally {
+        if (hardTimer) clearTimeout(hardTimer)
     }
 }
 
 async function tryGroqDirectCoverLetter(
     prompt: string,
     remainingMs: () => number,
-    trace: Array<{ provider: string; model: string; status: 'ok' | 'fail'; ms: number; error?: string }>
+    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>
 ): Promise<{ content: string; model: string }> {
     const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG;
     if (!groqKey) {
@@ -273,7 +306,10 @@ async function tryGroqDirectCoverLetter(
     for (const model of models) {
         if (remainingMs() < 2000) break;
         const t0 = Date.now()
+        const entry: { provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string } = { provider: 'groq', model, status: 'pending', ms: 0 }
+        trace.push(entry)
         try {
+            const timeoutMs = Math.min(8_000, remainingMs())
             console.log(`Attempting Groq fallback with model: ${model}`);
             const completion = await groqClient.chat.completions.create({
                 model: model,
@@ -281,18 +317,22 @@ async function tryGroqDirectCoverLetter(
                     { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                     { role: 'user', content: prompt },
                 ],
-            }, { timeout: Math.min(8_000, remainingMs()) });
+            }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
             const content = completion.choices[0]?.message?.content?.trim() || '';
+            entry.ms = Date.now() - t0
             if (content.length >= 100) {
                 console.log(`Groq Fallback Success with ${model}`);
-                trace.push({ provider: 'groq', model, status: 'ok', ms: Date.now() - t0 })
+                entry.status = 'ok'
                 return { content, model };
             }
-            trace.push({ provider: 'groq', model, status: 'fail', ms: Date.now() - t0, error: `Short/refusal (${content.length} chars)` })
+            entry.status = 'fail'
+            entry.error = `Short/refusal (${content.length} chars)`
         } catch (error) {
             const errMsg = error instanceof Error ? error.message : String(error)
-            trace.push({ provider: 'groq', model, status: 'fail', ms: Date.now() - t0, error: errMsg.slice(0, 140) })
+            entry.status = 'fail'
+            entry.ms = Date.now() - t0
+            entry.error = errMsg.slice(0, 140)
             console.warn(`Groq model ${model} failed:`, error);
             lastError = error;
         }
@@ -304,7 +344,7 @@ async function tryGroqDirectCoverLetter(
 async function tryOllamaDirectCoverLetter(
     prompt: string,
     remainingMs: () => number,
-    trace: Array<{ provider: string; model: string; status: 'ok' | 'fail'; ms: number; error?: string }>
+    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>
 ): Promise<{ content: string; model: string }> {
     const ollamaKey = process.env.OLLAMA_API;
     if (!LOCAL_OLLAMA_BASE_URL || !ollamaKey) {
@@ -324,7 +364,10 @@ async function tryOllamaDirectCoverLetter(
     for (const model of FALLBACK_OLLAMA_MODELS) {
         if (remainingMs() < 3000) break;
         const t0 = Date.now()
+        const entry: { provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string } = { provider: 'ollama', model, status: 'pending', ms: 0 }
+        trace.push(entry)
         try {
+            const timeoutMs = Math.min(24_000, remainingMs())
             console.log(`Attempting Local Ollama fallback with model: ${model}`);
             const completion = await ollamaClient.chat.completions.create({
                 model,
@@ -334,18 +377,22 @@ async function tryOllamaDirectCoverLetter(
                 ],
                 // Higher token budget because gemma4:12b / qwen3.5:4b emit reasoning tokens first
                 max_tokens: 2500,
-            }, { timeout: Math.min(24_000, remainingMs()) });
+            }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
             const content = completion.choices[0]?.message?.content?.trim() || '';
+            entry.ms = Date.now() - t0
             if (content) {
                 console.log(`Local Ollama Fallback Success with ${model}`);
-                trace.push({ provider: 'ollama', model, status: 'ok', ms: Date.now() - t0 })
+                entry.status = 'ok'
                 return { content, model };
             }
-            trace.push({ provider: 'ollama', model, status: 'fail', ms: Date.now() - t0, error: 'Empty content' })
+            entry.status = 'fail'
+            entry.error = 'Empty content'
         } catch (error) {
             const errMsg = error instanceof Error ? error.message : String(error)
-            trace.push({ provider: 'ollama', model, status: 'fail', ms: Date.now() - t0, error: errMsg.slice(0, 140) })
+            entry.status = 'fail'
+            entry.ms = Date.now() - t0
+            entry.error = errMsg.slice(0, 140)
             console.warn(`Local Ollama model ${model} failed:`, error);
             lastError = error;
         }
