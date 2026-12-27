@@ -12,32 +12,8 @@ export async function POST(request: NextRequest) {
         const supabase = await createClient()
         const { data: { user } } = await supabase.auth.getUser()
 
-        // Allow logged-in users, OR internal smoke tests using the CRON_JOB_ACTIVE_DB bearer token
-        const authHeader = request.headers.get('Authorization')
-        const isTestAuthorized = Boolean(
-            process.env.CRON_JOB_ACTIVE_DB &&
-            authHeader === `Bearer ${process.env.CRON_JOB_ACTIVE_DB}`
-        )
-
-        if (!user && !isTestAuthorized) {
+        if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-        }
-
-        // For authorized internal smoke tests, allow passing JSON { resumeText } directly
-        if (!user && isTestAuthorized && request.headers.get('content-type')?.includes('application/json')) {
-            const body = await request.json()
-            const testText = normalizeWhitespace(String(body?.resumeText || ''))
-            if (testText.length < 50) {
-                return NextResponse.json({ error: 'resumeText must be at least 50 characters' }, { status: 400 })
-            }
-            const start = Date.now()
-            const analysis = await analyzeResumeForAts(testText)
-            return NextResponse.json({
-                success: Boolean(analysis),
-                test_mode: true,
-                duration_ms: Date.now() - start,
-                data: analysis,
-            })
         }
 
         const formData = await request.formData()
@@ -106,23 +82,21 @@ export async function POST(request: NextRequest) {
             )
         }
 
-        // Check limits (skip for internal smoke tests without a user session)
+        // Check limits
         const { checkUsageLimit, incrementUsage } = await import('@/lib/limits')
-        if (user) {
-            const { allowed, limit } = await checkUsageLimit(user.id, 'resume_scan')
+        const { allowed, limit } = await checkUsageLimit(user.id, 'resume_scan')
 
-            if (!allowed) {
-                return NextResponse.json(
-                    {
-                        success: false,
-                        error: {
-                            code: 'LIMIT_REACHED',
-                            message: `You have reached your monthly limit of ${limit} resume scans. Upgrade to Pro for unlimited scans!`
-                        }
-                    },
-                    { status: 403 }
-                )
-            }
+        if (!allowed) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    error: {
+                        code: 'LIMIT_REACHED',
+                        message: `You have reached your monthly limit of ${limit} resume scans. Upgrade to Pro for unlimited scans!`
+                    }
+                },
+                { status: 403 }
+            )
         }
 
         // Analyze with AI
@@ -151,23 +125,22 @@ export async function POST(request: NextRequest) {
             )
         }
 
-        // Save to database and increment usage only for authenticated user runs
-        if (user) {
-            try {
-                await supabase.from('resumes').insert({
-                    user_id: user.id,
-                    file_name: file.name,
-                    score: analysis.overall_score,
-                    analysis: analysis,
-                    structured_resume: analysis.structured_resume,
-                    created_at: new Date().toISOString(),
-                })
-            } catch (dbError) {
-                console.error('Failed to save resume to DB:', dbError)
-            }
-
-            await incrementUsage(user.id, 'resume_scan')
+        // Save to database
+        try {
+            await supabase.from('resumes').insert({
+                user_id: user.id,
+                file_name: file.name,
+                score: analysis.overall_score,
+                analysis: analysis,
+                structured_resume: analysis.structured_resume,
+                created_at: new Date().toISOString(),
+            })
+        } catch (dbError) {
+            console.error('Failed to save resume to DB:', dbError)
         }
+
+        // Increment Usage on Success
+        await incrementUsage(user.id, 'resume_scan')
 
         return NextResponse.json({ success: true, data: analysis })
 

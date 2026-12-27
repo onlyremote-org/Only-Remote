@@ -95,6 +95,7 @@ export function JobsSidebarLayout({ children, user }: JobsSidebarLayoutProps) {
                                             src="/logo-v2.png"
                                             alt="Only Remote Logo"
                                             fill
+                                            sizes="28px"
                                             className="object-contain brightness-0 dark:invert"
                                         />
                                     </div>

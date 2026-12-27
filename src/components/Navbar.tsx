@@ -54,7 +54,7 @@ export default function Navbar() {
                                         alt="Only Remote Logo"
                                         height={80}
                                         width={80}
-                                        className="object-contain brightness-0 dark:invert"
+                                        className="h-20 w-auto object-contain brightness-0 dark:invert"
                                         priority
                                         suppressHydrationWarning
                                     />

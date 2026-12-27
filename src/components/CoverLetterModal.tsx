@@ -1,6 +1,6 @@
 
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Job } from '@/lib/jobs/types'
 import { X, Copy, Download, Loader2, RefreshCw } from 'lucide-react'
 import { jsPDF } from 'jspdf'
@@ -16,10 +16,14 @@ export function CoverLetterModal({ isOpen, onClose, job, userName }: CoverLetter
     const [coverLetter, setCoverLetter] = useState('')
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState('')
+    const hasAutoTriggeredRef = useRef(false)
 
     useEffect(() => {
-        if (isOpen) {
+        if (isOpen && !hasAutoTriggeredRef.current) {
+            hasAutoTriggeredRef.current = true
             generateCoverLetter()
+        } else if (!isOpen) {
+            hasAutoTriggeredRef.current = false
         }
     }, [isOpen])
 
@@ -38,10 +42,23 @@ export function CoverLetterModal({ isOpen, onClose, job, userName }: CoverLetter
                 }),
             })
 
-            const data = await response.json()
+            const rawText = await response.text()
+            let data: any = null
+            try {
+                data = rawText ? JSON.parse(rawText) : null
+            } catch {
+                // Non-JSON response (e.g. Vercel 504 plain-text timeout page)
+            }
 
             if (!response.ok) {
-                throw new Error(data.error || 'Failed to generate')
+                if (response.status === 504) {
+                    throw new Error('Generation timed out. Please try again in a moment.')
+                }
+                throw new Error(data?.error || `Request failed (${response.status}). Please try again.`)
+            }
+
+            if (!data?.coverLetter) {
+                throw new Error('Received an empty response from the server. Please try again.')
             }
 
             setCoverLetter(data.coverLetter)

@@ -242,9 +242,10 @@ async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | n
     const groqClient = new OpenAI({
         baseURL: 'https://api.groq.com/openai/v1',
         apiKey: groqKey,
+        maxRetries: 0,
     });
 
-    const models = await getActiveGroqModels();
+    const models = (await getActiveGroqModels()).slice(0, 2);
 
     let lastError = null;
     for (const model of models) {
@@ -258,7 +259,7 @@ async function tryGroqDirect(prompt: string): Promise<ResumeAnalysisResponse | n
                 ],
                 max_tokens: 3000,
                 response_format: { type: 'json_object' },
-            });
+            }, { timeout: 10_000 });
 
             const content = completion.choices[0].message.content;
             if (!content) continue;
