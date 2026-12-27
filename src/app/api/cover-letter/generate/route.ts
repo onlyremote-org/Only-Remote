@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
 import * as Sentry from '@sentry/nextjs'
-import { getActiveModels, getActiveGroqModels, OPENROUTER_AUTO_FREE_MODEL, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
+import { getActiveModels, getActiveGroqModels, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
+import { classifyAIError, prewarmOllama, recordModelOutcomes, type RecordOutcomeInput } from '@/lib/ai/model-stats'
 
 export const maxDuration = 60
 
@@ -118,31 +119,40 @@ export async function POST(req: Request) {
         let usedProvider = ''
         let usedModel = ''
         let lastError: unknown = null
+        const outcomes: RecordOutcomeInput[] = []
 
-        if (apiKey) {
+        // 1. PRIMARY: Groq (sub-second generation for snappy user UX, ranked by score)
+        try {
+            const groqRes = await tryGroqDirectCoverLetter(prompt, remainingMs, trace, outcomes)
+            content = groqRes.content
+            usedProvider = 'groq'
+            usedModel = groqRes.model
+        } catch (groqError) {
+            console.warn('[Cover Letter] Groq failed, pre-warming Ollama and falling back to OpenRouter:', groqError)
+            lastError = groqError
+            // Smart pre-warm: load gemma4:12b in RAM in the background while OpenRouter runs
+            prewarmOllama(LOCAL_OLLAMA_BASE_URL, process.env.OLLAMA_API, FALLBACK_OLLAMA_MODELS[0])
+        }
+
+        // 2. SECONDARY: OpenRouter (ranked by score, NO hardcoded #1, fast 3.5s per-attempt timeout)
+        if (!content && apiKey && remainingMs() >= 2000) {
             const openai = new OpenAI({
                 baseURL: 'https://openrouter.ai/api/v1',
                 apiKey: apiKey,
-                maxRetries: 0, // Disable automatic SDK retries to prevent blocking delays on 429
+                maxRetries: 0,
                 defaultHeaders: {
-                    'HTTP-Referer': 'https://onlyremote.jobs', // Optional
-                    'X-Title': 'Only Remote', // Optional
+                    'HTTP-Referer': 'https://onlyremote.jobs',
+                    'X-Title': 'Only Remote',
                 },
             })
 
-            const envModels = await getActiveModels()
-
-            // Keep openrouter/free first; shuffle only the remaining fallback models
-            const fallbackPool = envModels
-                .filter((m) => m !== OPENROUTER_AUTO_FREE_MODEL)
-                .sort(() => Math.random() - 0.5)
-            const prioritizedModels = [OPENROUTER_AUTO_FREE_MODEL, ...fallbackPool]
+            const prioritizedModels = await getActiveModels()
 
             let attempts = 0
             const maxOpenRouterAttempts = 2
 
             for (const model of prioritizedModels) {
-                if (attempts >= maxOpenRouterAttempts || remainingMs() < 3000) {
+                if (attempts >= maxOpenRouterAttempts || remainingMs() < 2000) {
                     console.log(`[Cover Letter] Stopping OpenRouter attempts (${attempts}, remaining=${remainingMs()}ms).`)
                     break
                 }
@@ -151,8 +161,8 @@ export async function POST(req: Request) {
                 const entry: { provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string } = { provider: 'openrouter', model, status: 'pending', ms: 0 }
                 trace.push(entry)
                 try {
-                    const timeoutMs = Math.min(6000, remainingMs())
-                    console.log(`Attempting to generate cover letter with model: ${model}`)
+                    const timeoutMs = Math.min(3500, remainingMs())
+                    console.log(`Attempting OpenRouter fallback with model: ${model}`)
                     const completion = await openai.chat.completions.create({
                         model: model,
                         messages: [
@@ -167,76 +177,60 @@ export async function POST(req: Request) {
                         usedProvider = 'openrouter'
                         usedModel = model
                         entry.status = 'ok'
+                        outcomes.push({ provider: 'openrouter', model, ok: true, latencyMs: entry.ms })
                         break
                     }
                     entry.status = 'fail'
                     entry.error = 'Empty content'
+                    outcomes.push({ provider: 'openrouter', model, ok: false, latencyMs: entry.ms, errorKind: 'refusal', errorMessage: 'Empty content' })
                 } catch (error) {
                     const errMsg = error instanceof Error ? error.message : String(error)
                     entry.status = 'fail'
                     entry.ms = Date.now() - t0
                     entry.error = errMsg.slice(0, 140)
-                    console.warn(`Failed with model ${model}:`, error)
+                    outcomes.push({ provider: 'openrouter', model, ok: false, latencyMs: entry.ms, errorKind: classifyAIError(error), errorMessage: errMsg })
+                    console.warn(`Failed with OpenRouter model ${model}:`, error)
 
-                    // Only alert Sentry if it's a structural error (like 400 Invalid ID)
-                    // We ignore 429 (Rate Limits) to avoid spamming your dashboard.
-                    const isInvalidModel = errMsg.includes('400') || errMsg.includes('not a valid model');
+                    const isInvalidModel = errMsg.includes('400') || errMsg.includes('not a valid model')
                     if (isInvalidModel) {
                         Sentry.captureException(error, {
                             extra: { model, context: 'Cover Letter Generation' }
-                        });
+                        })
                     }
 
                     lastError = error
                 }
             }
-        } else {
-            console.warn('[Cover Letter] No OpenRouter API key set; skipping straight to Groq/Ollama fallback.')
+        } else if (!content && !apiKey) {
+            console.warn('[Cover Letter] No OpenRouter API key set; skipping to Local Ollama fallback.')
         }
 
-        if (!content && remainingMs() >= 2000) {
-            console.log('All OpenRouter models failed. Switching to Failover Engine (Groq)...')
+        // 3. TERTIARY: Private Local Ollama API (already pre-warmed if Groq failed!)
+        if (!content && remainingMs() >= 3000) {
+            console.log('Groq and OpenRouter failed. Switching to 3rd Failover Engine (Local Ollama)...')
             try {
-                const groqRes = await tryGroqDirectCoverLetter(prompt, remainingMs, trace);
-                content = groqRes.content
-                usedProvider = 'groq'
-                usedModel = groqRes.model
-            } catch (groqError) {
-                console.error('Groq Failover also failed:', groqError)
-                if (remainingMs() >= 3000) {
-                    // 3rd fallback: private local Ollama API (server-only env vars)
-                    console.log('Switching to 3rd Failover Engine (Local Ollama)...')
-                    try {
-                        const ollamaRes = await tryOllamaDirectCoverLetter(prompt, remainingMs, trace);
-                        content = ollamaRes.content
-                        usedProvider = 'ollama'
-                        usedModel = ollamaRes.model
-                    } catch (ollamaError) {
-                        console.error('Local Ollama Failover also failed:', ollamaError)
-                        Sentry.captureException(ollamaError, { extra: { context: 'Cover Letter Ollama Failover', trace } });
-                        return NextResponse.json(
-                            {
-                                success: false,
-                                error: 'All AI providers failed or timed out. Please try again in a moment.',
-                                duration_ms: Date.now() - startedAt,
-                                trace,
-                            },
-                            { status: 502 }
-                        )
-                    }
-                } else {
-                    return NextResponse.json(
-                        {
-                            success: false,
-                            error: 'AI generation timed out before completing. Please try again.',
-                            duration_ms: Date.now() - startedAt,
-                            trace,
-                        },
-                        { status: 504 }
-                    )
-                }
+                const ollamaRes = await tryOllamaDirectCoverLetter(prompt, remainingMs, trace, outcomes)
+                content = ollamaRes.content
+                usedProvider = 'ollama'
+                usedModel = ollamaRes.model
+            } catch (ollamaError) {
+                console.error('Local Ollama Failover also failed:', ollamaError)
+                void recordModelOutcomes(outcomes)
+                Sentry.captureException(ollamaError, { extra: { context: 'Cover Letter Ollama Failover', trace } })
+                return NextResponse.json(
+                    {
+                        success: false,
+                        error: 'All AI providers failed or timed out. Please try again in a moment.',
+                        duration_ms: Date.now() - startedAt,
+                        trace,
+                    },
+                    { status: 502 }
+                )
             }
         }
+
+        // Persist performance metrics fire-and-forget (adds 0ms to user response)
+        void recordModelOutcomes(outcomes)
 
         if (!content) {
             return NextResponse.json(
@@ -287,7 +281,8 @@ export async function POST(req: Request) {
 async function tryGroqDirectCoverLetter(
     prompt: string,
     remainingMs: () => number,
-    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>
+    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>,
+    outcomes: RecordOutcomeInput[]
 ): Promise<{ content: string; model: string }> {
     const groqKey = process.env.GROQ_AI_BACKUP || process.env.GROQ_API_BLOG;
     if (!groqKey) {
@@ -309,7 +304,7 @@ async function tryGroqDirectCoverLetter(
         const entry: { provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string } = { provider: 'groq', model, status: 'pending', ms: 0 }
         trace.push(entry)
         try {
-            const timeoutMs = Math.min(8_000, remainingMs())
+            const timeoutMs = Math.min(5_000, remainingMs())
             console.log(`Attempting Groq fallback with model: ${model}`);
             const completion = await groqClient.chat.completions.create({
                 model: model,
@@ -324,15 +319,18 @@ async function tryGroqDirectCoverLetter(
             if (content.length >= 100) {
                 console.log(`Groq Fallback Success with ${model}`);
                 entry.status = 'ok'
+                outcomes.push({ provider: 'groq', model, ok: true, latencyMs: entry.ms })
                 return { content, model };
             }
             entry.status = 'fail'
             entry.error = `Short/refusal (${content.length} chars)`
+            outcomes.push({ provider: 'groq', model, ok: false, latencyMs: entry.ms, errorKind: 'refusal', errorMessage: entry.error })
         } catch (error) {
             const errMsg = error instanceof Error ? error.message : String(error)
             entry.status = 'fail'
             entry.ms = Date.now() - t0
             entry.error = errMsg.slice(0, 140)
+            outcomes.push({ provider: 'groq', model, ok: false, latencyMs: entry.ms, errorKind: classifyAIError(error), errorMessage: errMsg })
             console.warn(`Groq model ${model} failed:`, error);
             lastError = error;
         }
@@ -344,7 +342,8 @@ async function tryGroqDirectCoverLetter(
 async function tryOllamaDirectCoverLetter(
     prompt: string,
     remainingMs: () => number,
-    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>
+    trace: Array<{ provider: string; model: string; status: 'pending' | 'ok' | 'fail'; ms: number; error?: string }>,
+    outcomes: RecordOutcomeInput[]
 ): Promise<{ content: string; model: string }> {
     const ollamaKey = process.env.OLLAMA_API;
     if (!LOCAL_OLLAMA_BASE_URL || !ollamaKey) {
@@ -375,7 +374,6 @@ async function tryOllamaDirectCoverLetter(
                     { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                     { role: 'user', content: prompt },
                 ],
-                // Higher token budget because gemma4:12b / qwen3.5:4b emit reasoning tokens first
                 max_tokens: 2500,
             }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
@@ -384,15 +382,18 @@ async function tryOllamaDirectCoverLetter(
             if (content) {
                 console.log(`Local Ollama Fallback Success with ${model}`);
                 entry.status = 'ok'
+                outcomes.push({ provider: 'ollama', model, ok: true, latencyMs: entry.ms })
                 return { content, model };
             }
             entry.status = 'fail'
             entry.error = 'Empty content'
+            outcomes.push({ provider: 'ollama', model, ok: false, latencyMs: entry.ms, errorKind: 'refusal', errorMessage: 'Empty content' })
         } catch (error) {
             const errMsg = error instanceof Error ? error.message : String(error)
             entry.status = 'fail'
             entry.ms = Date.now() - t0
             entry.error = errMsg.slice(0, 140)
+            outcomes.push({ provider: 'ollama', model, ok: false, latencyMs: entry.ms, errorKind: classifyAIError(error), errorMessage: errMsg })
             console.warn(`Local Ollama model ${model} failed:`, error);
             lastError = error;
         }

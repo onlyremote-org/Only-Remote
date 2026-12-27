@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getModelStats, rankModelsByStats } from './model-stats'
 
 export const OPENROUTER_AUTO_FREE_MODEL = 'openrouter/free'
 
@@ -25,22 +26,20 @@ let cachedModels: string[] | null = null
 let cacheExpiry = 0
 let cachedGroqModels: string[] | null = null
 let groqCacheExpiry = 0
-const CACHE_TTL = 10 * 60 * 1000 // 10 minutes cache to avoid DB hits on rapid requests
+const CACHE_TTL = 2 * 60 * 1000 // 2 minutes cache so live ranking updates apply quickly
 
-function ensureOpenRouterFreeFirst(models: string[]): string[] {
-  const unique = Array.from(new Set(models.filter(Boolean)))
-  return [
-    OPENROUTER_AUTO_FREE_MODEL,
-    ...unique.filter((m) => m !== OPENROUTER_AUTO_FREE_MODEL),
-  ]
-}
-
+/**
+ * Returns OpenRouter models ranked by real performance score (highest first).
+ * No model (including openrouter/free) is hardcoded to #1 — if it gets rate-limited
+ * or fails repeatedly, healthier/faster models automatically rise above it.
+ */
 export async function getActiveModels(): Promise<string[]> {
   const now = Date.now()
   if (cachedModels && now < cacheExpiry) {
     return cachedModels
   }
 
+  let models = FALLBACK_MODELS
   try {
     const supabase = createAdminClient()
     const { data, error } = await supabase
@@ -52,24 +51,29 @@ export async function getActiveModels(): Promise<string[]> {
     if (error) {
       console.warn('[Models Resolver] Error reading openrouter_models:', error.message)
     } else if (data && Array.isArray(data.value) && data.value.length > 0) {
-      cachedModels = ensureOpenRouterFreeFirst(data.value as string[])
-      cacheExpiry = now + CACHE_TTL
-      return cachedModels
+      models = data.value as string[]
     }
   } catch (err) {
     console.error('[Models Resolver] Unexpected error reading openrouter_models from DB:', err)
   }
 
-  // Fallback if DB fetch fails or has no value
-  return FALLBACK_MODELS
+  const stats = await getModelStats()
+  const ranked = rankModelsByStats('openrouter', models, stats)
+  cachedModels = ranked
+  cacheExpiry = now + CACHE_TTL
+  return ranked
 }
 
+/**
+ * Returns Groq models ranked by real performance score (highest first).
+ */
 export async function getActiveGroqModels(): Promise<string[]> {
   const now = Date.now()
   if (cachedGroqModels && now < groqCacheExpiry) {
     return cachedGroqModels
   }
 
+  let models = FALLBACK_GROQ_MODELS
   try {
     const supabase = createAdminClient()
     const { data, error } = await supabase
@@ -81,13 +85,15 @@ export async function getActiveGroqModels(): Promise<string[]> {
     if (error) {
       console.warn('[Models Resolver] Error reading groq_models:', error.message)
     } else if (data && Array.isArray(data.value) && data.value.length > 0) {
-      cachedGroqModels = Array.from(new Set((data.value as string[]).filter(Boolean)))
-      groqCacheExpiry = now + CACHE_TTL
-      return cachedGroqModels
+      models = data.value as string[]
     }
   } catch (err) {
     console.error('[Models Resolver] Unexpected error reading groq_models from DB:', err)
   }
 
-  return FALLBACK_GROQ_MODELS
+  const stats = await getModelStats()
+  const ranked = rankModelsByStats('groq', models, stats)
+  cachedGroqModels = ranked
+  groqCacheExpiry = now + CACHE_TTL
+  return ranked
 }

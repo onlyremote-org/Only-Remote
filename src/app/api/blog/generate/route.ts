@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import OpenAI from 'openai'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getActiveGroqModels, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
+import { getActiveModels, getActiveGroqModels, LOCAL_OLLAMA_BASE_URL, FALLBACK_OLLAMA_MODELS } from '@/lib/ai/models-resolver'
+import { classifyAIError, recordModelOutcomes, type RecordOutcomeInput } from '@/lib/ai/model-stats'
 
 export const maxDuration = 300 // 5 minutes for deep content
 
@@ -91,30 +92,8 @@ export async function GET(req: Request) {
             selectedTopic = BLOG_TOPICS[topicIndex]
         }
 
-        // 2. Prepare AI Client (Using Groq for blog content)
-        const apiKey = process.env.GROQ_API_BLOG
-        if (!apiKey) throw new Error('Missing GROQ_API_BLOG Key')
-
-        const openai = new OpenAI({
-            baseURL: 'https://api.groq.com/openai/v1',
-            apiKey: apiKey,
-        })
-
-        // 3. Generate Content (try verified Groq models from system_settings in order)
-        const groqModels = await getActiveGroqModels()
-        let content: string | null = null
-        let lastGroqError: any = null
-
-        for (const model of groqModels) {
-            try {
-                console.log(`Generating blog post via Groq (${model}) for topic: ${selectedTopic.title}`)
-
-                const completion = await openai.chat.completions.create({
-                    model,
-                    messages: [
-                        {
-                            role: 'system',
-                            content: `You are the Lead Career Strategist for onlyremote.org. 
+        // Shared blog prompt
+        const blogSystemPrompt = `You are the Lead Career Strategist for onlyremote.org. 
                     Your goal is to write a helpful, authoritative, deep-dive article between 1200 and 1800 words.
                     
                     BRANDING GUIDELINES:
@@ -132,26 +111,100 @@ export async function GET(req: Request) {
                     5. Format with short, punchy paragraphs.
                     
                     Do NOT include the title in the body.`
-                        },
-                        { role: 'user', content: selectedTopic.prompt }
-                    ],
-                    temperature: 0.7,
-                })
 
-                const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
-                if (candidateContent.length >= 300) {
-                    content = candidateContent
-                    break
+        let content: string | null = null
+        let lastError: any = null
+        const outcomes: RecordOutcomeInput[] = []
+
+        // 1. PRIMARY: OpenRouter (saves Groq quota for real-time Cover Letter & Resume users)
+        const openRouterKey = process.env.OPENROUTER_API_KEY
+        if (openRouterKey) {
+            const orClient = new OpenAI({
+                baseURL: 'https://openrouter.ai/api/v1',
+                apiKey: openRouterKey,
+                maxRetries: 0,
+                defaultHeaders: {
+                    'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'https://onlyremote.org',
+                    'X-Title': 'Only Remote',
+                },
+            })
+
+            const orModels = await getActiveModels()
+            for (const model of orModels) {
+                const t0 = Date.now()
+                try {
+                    console.log(`Generating blog post via OpenRouter (${model}) for topic: ${selectedTopic.title}`)
+                    const completion = await orClient.chat.completions.create({
+                        model,
+                        messages: [
+                            { role: 'system', content: blogSystemPrompt },
+                            { role: 'user', content: selectedTopic.prompt },
+                        ],
+                        temperature: 0.7,
+                    }, { timeout: 45_000, signal: AbortSignal.timeout(45_000) })
+
+                    const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
+                    const latencyMs = Date.now() - t0
+                    if (candidateContent.length >= 300) {
+                        content = candidateContent
+                        outcomes.push({ provider: 'openrouter', model, ok: true, latencyMs })
+                        break
+                    }
+                    outcomes.push({ provider: 'openrouter', model, ok: false, latencyMs, errorKind: 'refusal', errorMessage: `Too short (${candidateContent.length} chars)` })
+                    console.warn(`Blog generation with OpenRouter model ${model} returned too short / refusal (${candidateContent.length} chars)`)
+                    lastError = new Error(`OpenRouter model ${model} returned insufficient content (${candidateContent.length} chars)`)
+                } catch (err: any) {
+                    const errMsg = err?.message || String(err)
+                    outcomes.push({ provider: 'openrouter', model, ok: false, latencyMs: Date.now() - t0, errorKind: classifyAIError(err), errorMessage: errMsg })
+                    console.warn(`Blog generation failed with OpenRouter model ${model}:`, errMsg)
+                    lastError = err
                 }
-                console.warn(`Blog generation with Groq model ${model} returned too short / refusal (${candidateContent.length} chars):`, candidateContent.slice(0, 120))
-                lastGroqError = new Error(`Model ${model} returned insufficient content (${candidateContent.length} chars)`)
-            } catch (err: any) {
-                console.warn(`Blog generation failed with Groq model ${model}:`, err?.message || err)
-                lastGroqError = err
             }
         }
 
-        // Fallback to private Local Ollama API if all Groq models failed
+        // 2. SECONDARY: Groq (fallback if OpenRouter is rate-limited or unavailable)
+        const groqKey = process.env.GROQ_API_BLOG || process.env.GROQ_AI_BACKUP
+        if (!content && groqKey) {
+            const groqClient = new OpenAI({
+                baseURL: 'https://api.groq.com/openai/v1',
+                apiKey: groqKey,
+                maxRetries: 0,
+            })
+
+            const groqModels = await getActiveGroqModels()
+            for (const model of groqModels) {
+                const t0 = Date.now()
+                try {
+                    console.log(`Generating blog post via Groq fallback (${model}) for topic: ${selectedTopic.title}`)
+                    const completion = await groqClient.chat.completions.create({
+                        model,
+                        messages: [
+                            { role: 'system', content: blogSystemPrompt },
+                            { role: 'user', content: selectedTopic.prompt },
+                        ],
+                        temperature: 0.7,
+                    }, { timeout: 45_000, signal: AbortSignal.timeout(45_000) })
+
+                    const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
+                    const latencyMs = Date.now() - t0
+                    if (candidateContent.length >= 300) {
+                        content = candidateContent
+                        outcomes.push({ provider: 'groq', model, ok: true, latencyMs })
+                        break
+                    }
+                    outcomes.push({ provider: 'groq', model, ok: false, latencyMs, errorKind: 'refusal', errorMessage: `Too short (${candidateContent.length} chars)` })
+                    console.warn(`Blog generation with Groq model ${model} returned too short / refusal (${candidateContent.length} chars):`, candidateContent.slice(0, 120))
+                    lastError = new Error(`Groq model ${model} returned insufficient content (${candidateContent.length} chars)`)
+                } catch (err: any) {
+                    const errMsg = err?.message || String(err)
+                    outcomes.push({ provider: 'groq', model, ok: false, latencyMs: Date.now() - t0, errorKind: classifyAIError(err), errorMessage: errMsg })
+                    console.warn(`Blog generation failed with Groq model ${model}:`, errMsg)
+                    lastError = err
+                }
+            }
+        }
+
+        // 3. TERTIARY: Private Local Ollama API if OpenRouter & Groq failed
         if (!content && LOCAL_OLLAMA_BASE_URL && process.env.OLLAMA_API) {
             const ollamaClient = new OpenAI({
                 baseURL: LOCAL_OLLAMA_BASE_URL,
@@ -163,6 +216,7 @@ export async function GET(req: Request) {
             })
 
             for (const model of FALLBACK_OLLAMA_MODELS) {
+                const t0 = Date.now()
                 try {
                     console.log(`Generating blog post via Local Ollama fallback (${model}) for topic: ${selectedTopic.title}`)
                     const completion = await ollamaClient.chat.completions.create({
@@ -176,22 +230,28 @@ export async function GET(req: Request) {
                         ],
                         temperature: 0.7,
                         max_tokens: 4500,
-                    }, { timeout: 120000 })
+                    }, { timeout: 120000, signal: AbortSignal.timeout(120_000) })
 
                     const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
+                    const latencyMs = Date.now() - t0
                     if (candidateContent.length >= 300) {
                         content = candidateContent
+                        outcomes.push({ provider: 'ollama', model, ok: true, latencyMs })
                         break
                     }
-                    lastGroqError = new Error(`Local Ollama model ${model} returned insufficient content (${candidateContent.length} chars)`)
+                    outcomes.push({ provider: 'ollama', model, ok: false, latencyMs, errorKind: 'refusal', errorMessage: `Too short (${candidateContent.length} chars)` })
+                    lastError = new Error(`Local Ollama model ${model} returned insufficient content (${candidateContent.length} chars)`)
                 } catch (err: any) {
-                    console.warn(`Blog generation failed with Local Ollama model ${model}:`, err?.message || err)
-                    lastGroqError = err
+                    const errMsg = err?.message || String(err)
+                    outcomes.push({ provider: 'ollama', model, ok: false, latencyMs: Date.now() - t0, errorKind: classifyAIError(err), errorMessage: errMsg })
+                    console.warn(`Blog generation failed with Local Ollama model ${model}:`, errMsg)
+                    lastError = err
                 }
             }
         }
 
-        if (!content) throw lastGroqError || new Error('AI failed to generate content across all Groq models')
+        void recordModelOutcomes(outcomes)
+        if (!content) throw lastError || new Error('AI failed to generate content across all providers')
 
         // 4. Generate metadata and slug
         const slug = selectedTopic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
