@@ -6,6 +6,12 @@ import { getActiveModels, getActiveGroqModels, OPENROUTER_AUTO_FREE_MODEL, LOCAL
 export const maxDuration = 60
 
 export async function POST(req: Request) {
+    const startedAt = Date.now()
+    const TOTAL_BUDGET_MS = 45_000 // 15s cushion under Vercel's 60s maxDuration so we always return JSON
+    const deadline = startedAt + TOTAL_BUDGET_MS
+    const remainingMs = () => Math.max(0, deadline - Date.now())
+    const trace: Array<{ provider: string; model: string; status: 'ok' | 'fail'; ms: number; error?: string }> = []
+
     try {
         const { jobTitle, companyName, jobDescription, userName } = await req.json()
 
@@ -89,12 +95,6 @@ export async function POST(req: Request) {
         Output ONLY the body of the letter. Do not include "Subject:" line or markdown formatting like **bold**.
         `
 
-        const startedAt = Date.now()
-        const TOTAL_BUDGET_MS = 52_000 // Stay safely under Vercel's 60s maxDuration
-        const deadline = startedAt + TOTAL_BUDGET_MS
-        const remainingMs = () => Math.max(0, deadline - Date.now())
-        const trace: Array<{ provider: string; model: string; status: 'ok' | 'fail'; ms: number; error?: string }> = []
-
         let content = ''
         let usedProvider = ''
         let usedModel = ''
@@ -137,7 +137,7 @@ export async function POST(req: Request) {
                             { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                             { role: 'user', content: prompt },
                         ],
-                    }, { timeout: Math.min(8000, remainingMs()) })
+                    }, { timeout: Math.min(6000, remainingMs()) })
 
                     content = completion.choices[0]?.message?.content || ''
                     if (content) {
@@ -281,7 +281,7 @@ async function tryGroqDirectCoverLetter(
                     { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                     { role: 'user', content: prompt },
                 ],
-            }, { timeout: Math.min(10_000, remainingMs()) });
+            }, { timeout: Math.min(8_000, remainingMs()) });
 
             const content = completion.choices[0]?.message?.content?.trim() || '';
             if (content.length >= 100) {
@@ -334,7 +334,7 @@ async function tryOllamaDirectCoverLetter(
                 ],
                 // Higher token budget because gemma4:12b / qwen3.5:4b emit reasoning tokens first
                 max_tokens: 2500,
-            }, { timeout: Math.min(28_000, remainingMs()) });
+            }, { timeout: Math.min(24_000, remainingMs()) });
 
             const content = completion.choices[0]?.message?.content?.trim() || '';
             if (content) {
