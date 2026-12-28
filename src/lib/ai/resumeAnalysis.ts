@@ -219,9 +219,10 @@ async function tryOllamaDirect(prompt: string, remainingMs: () => number, outcom
                     { role: 'system', content: 'You are a strict ATS resume analyzer. Output valid JSON only. Do not output markdown blocks.' },
                     { role: 'user', content: prompt },
                 ],
+                reasoning_effort: 'none',
                 max_tokens: 4500,
                 response_format: { type: 'json_object' },
-            }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
+            } as any, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
             const content = completion.choices[0]?.message?.content;
             if (!content) {

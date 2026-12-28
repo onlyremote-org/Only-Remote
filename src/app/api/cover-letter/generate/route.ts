@@ -374,8 +374,9 @@ async function tryOllamaDirectCoverLetter(
                     { role: 'system', content: 'You are an expert career coach and professional copywriter.' },
                     { role: 'user', content: prompt },
                 ],
+                reasoning_effort: 'none',
                 max_tokens: 2500,
-            }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
+            } as any, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
             const content = completion.choices[0]?.message?.content?.trim() || '';
             entry.ms = Date.now() - t0

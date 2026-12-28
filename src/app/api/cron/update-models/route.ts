@@ -45,7 +45,7 @@ async function testModel(
                     { role: 'system', content: 'Respond with JSON.' },
                     { role: 'user', content: 'Respond with exactly: { "status": "ok" }' },
                 ],
-                max_tokens: 150,
+                max_tokens: 300,
                 response_format: { type: 'json_object' },
             },
             { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) }
@@ -106,10 +106,10 @@ export async function GET(req: Request) {
         const freeModels = json.data
             .filter((m: any) => {
                 const isFreeId = typeof m.id === 'string' && m.id.endsWith(':free')
-                const isRollingAlias = typeof m.id === 'string' && m.id.startsWith('~')
+                const isToolcallOnly = typeof m.id === 'string' && m.id.toLowerCase().includes('toolcall')
                 const isFreePricing = m.pricing && m.pricing.prompt === '0' && m.pricing.completion === '0'
                 const isText = m.architecture && m.architecture.modality === 'text->text'
-                return (isFreeId || isFreePricing) && isText && !isRollingAlias && m.id !== OPENROUTER_AUTO_FREE_MODEL
+                return (isFreeId || isFreePricing) && isText && !isToolcallOnly && m.id !== OPENROUTER_AUTO_FREE_MODEL
             })
             .map((m: any) => m.id as string)
 
@@ -129,7 +129,7 @@ export async function GET(req: Request) {
 
         const workingModels: string[] = []
         for (const model of candidates) {
-            const res = await testModel(aiClient, model, 4000)
+            const res = await testModel(aiClient, model, 6000)
             outcomes.push({
                 provider: 'openrouter',
                 model,

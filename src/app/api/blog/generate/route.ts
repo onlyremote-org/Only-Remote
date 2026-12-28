@@ -228,9 +228,10 @@ export async function GET(req: Request) {
                             },
                             { role: 'user', content: selectedTopic.prompt }
                         ],
+                        reasoning_effort: 'none',
                         temperature: 0.7,
                         max_tokens: 4500,
-                    }, { timeout: 120000, signal: AbortSignal.timeout(120_000) })
+                    } as any, { timeout: 120000, signal: AbortSignal.timeout(120_000) })
 
                     const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
                     const latencyMs = Date.now() - t0
