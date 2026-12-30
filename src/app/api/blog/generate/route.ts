@@ -79,18 +79,45 @@ export async function GET(req: Request) {
 
         const supabase = createAdminClient()
 
-        // 1. Determine which topic to write (Avoid Duplicates)
-        const { data: existingPosts } = await supabase.from('posts').select('title')
-        const existingTitles = new Set(existingPosts?.map(p => p.title) || [])
+        // 1. Determine which topic to write (least-recently-used rotation — never repeats the same post!)
+        const { data: existingPosts } = await supabase
+            .from('posts')
+            .select('title, featured_image, published_at')
+            .order('published_at', { ascending: false })
 
-        let selectedTopic = BLOG_TOPICS.find(topic => !existingTitles.has(topic.title))
+        const postsList = existingPosts || []
+        const existingTitles = new Set(postsList.map(p => p.title))
+        const recentTitles = postsList.slice(0, 20).map(p => p.title)
 
-        // If all topics are used, start cycling but with a warning or fallback
+        let selectedTopic = forceTopicIndex
+            ? BLOG_TOPICS[parseInt(forceTopicIndex, 10) % BLOG_TOPICS.length]
+            : BLOG_TOPICS.find(topic => !existingTitles.has(topic.title))
+
+        let isRepeatCycle = false
         if (!selectedTopic) {
-            console.log('All topics already covered. Starting second cycle.')
-            const topicIndex = forceTopicIndex ? parseInt(forceTopicIndex) : existingTitles.size % BLOG_TOPICS.length
-            selectedTopic = BLOG_TOPICS[topicIndex]
+            isRepeatCycle = true
+            // Pick the topic whose latest post is oldest (least-recently-used)
+            let oldestTime = Infinity
+            let lruTopic = BLOG_TOPICS[postsList.length % BLOG_TOPICS.length]
+            for (const topic of BLOG_TOPICS) {
+                const match = postsList.find(p =>
+                    p.title === topic.title || p.title.toLowerCase().includes(topic.category.toLowerCase())
+                )
+                const ts = match?.published_at ? new Date(match.published_at).getTime() : 0
+                if (ts < oldestTime) {
+                    oldestTime = ts
+                    lruTopic = topic
+                }
+            }
+            selectedTopic = lruTopic
+            console.log(`All base topics covered. Repeat cycle using least-recently-used topic: ${selectedTopic.title}`)
         }
+
+        const titleInstruction = isRepeatCycle
+            ? `\n\nIMPORTANT: On the VERY FIRST line of your response, output a brand-new, compelling, unique headline in this exact format:\nTITLE: <Your New Unique Title Here>\nThen leave a blank line and start the article body (do NOT repeat the title inside the body).\nDo NOT reuse or closely mimic any of these existing titles:\n${recentTitles.map(t => `- ${t}`).join('\n')}`
+            : ''
+
+        const userPrompt = `${selectedTopic.prompt}${titleInstruction}`
 
         // Shared blog prompt
         const blogSystemPrompt = `You are the Lead Career Strategist for onlyremote.org. 
@@ -110,7 +137,7 @@ export async function GET(req: Request) {
                     4. Use blockquotes (>) for "Expert Strategy" or "onlyremote.org Pro-Tips".
                     5. Format with short, punchy paragraphs.
                     
-                    Do NOT include the title in the body.`
+                    Do NOT include the title in the body${isRepeatCycle ? ' (only on the first TITLE: line)' : ''}.`
 
         let content: string | null = null
         let lastError: any = null
@@ -138,10 +165,10 @@ export async function GET(req: Request) {
                         model,
                         messages: [
                             { role: 'system', content: blogSystemPrompt },
-                            { role: 'user', content: selectedTopic.prompt },
+                            { role: 'user', content: userPrompt },
                         ],
                         temperature: 0.7,
-                    }, { timeout: 45_000, signal: AbortSignal.timeout(45_000) })
+                    }, { timeout: 20_000, signal: AbortSignal.timeout(20_000) })
 
                     const candidateContent = completion.choices[0]?.message?.content?.trim() || ''
                     const latencyMs = Date.now() - t0
@@ -180,7 +207,7 @@ export async function GET(req: Request) {
                         model,
                         messages: [
                             { role: 'system', content: blogSystemPrompt },
-                            { role: 'user', content: selectedTopic.prompt },
+                            { role: 'user', content: userPrompt },
                         ],
                         temperature: 0.7,
                     }, { timeout: 45_000, signal: AbortSignal.timeout(45_000) })
@@ -226,7 +253,7 @@ export async function GET(req: Request) {
                                 role: 'system',
                                 content: `You are the Lead Career Strategist for onlyremote.org. Write a detailed, authoritative article between 1200 and 1800 words in Markdown (## H2, ### H3, **bold**, bulleted lists, blockquotes >). Always write the platform name as "onlyremote.org". Do NOT include the title in the body.`
                             },
-                            { role: 'user', content: selectedTopic.prompt }
+                            { role: 'user', content: userPrompt }
                         ],
                         reasoning_effort: 'none',
                         temperature: 0.7,
@@ -254,37 +281,87 @@ export async function GET(req: Request) {
         void recordModelOutcomes(outcomes)
         if (!content) throw lastError || new Error('AI failed to generate content across all providers')
 
-        // 4. Generate metadata and slug
-        const slug = selectedTopic.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-        const firstParagraph = content
+        // 4. Extract fresh unique title (if repeat cycle) + clean body
+        let finalTitle = selectedTopic.title
+        let finalContent = content.trim()
+        const titleLineMatch = finalContent.match(/^TITLE:\s*(.+)\r?\n+/)
+        if (titleLineMatch) {
+            const candidateTitle = titleLineMatch[1].trim().replace(/^["']|["']$/g, '')
+            if (candidateTitle.length >= 12 && !existingTitles.has(candidateTitle)) {
+                finalTitle = candidateTitle
+            }
+            finalContent = finalContent.slice(titleLineMatch[0].length).trim()
+        }
+        // Guarantee uniqueness even if model omitted/duplicated the TITLE: line
+        if (existingTitles.has(finalTitle)) {
+            const monthYear = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
+            finalTitle = `${selectedTopic.title} (${monthYear} Edition)`
+            if (existingTitles.has(finalTitle)) {
+                finalTitle = `${selectedTopic.title} — ${new Date().toISOString().slice(0, 10)}`
+            }
+        }
+
+        const slug = finalTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+        const firstParagraph = finalContent
             .split('\n')
             .map(p => p.trim())
             .find(p => p.length > 50 && !p.startsWith('#'))
-        const excerpt = (firstParagraph || content).substring(0, 160).trim() + '...'
+        const excerpt = (firstParagraph || finalContent).substring(0, 160).trim() + '...'
 
-        // 5. Unique Topic Image
-        const fallbackUnsplashIds = [
-            "1522202176988-66273c2fd55f", // meeting
-            "1498050108023-c5249f4df085", // laptop/code
-            "1501504905252-473c47e087f8", // workspace
-            "1586282391129-76a6dfc2024c", // office typing
-            "1519389950473-47ba0277781c", // team work
-            "1485871981521-5b1fd3805eee", // NYC office lights
-            "1526467506671-ac846f90656a"  // passport/global
+        // 5. Unique Rotating Thumbnail Image (pick least-recently-used Unsplash photo)
+        const imagePool = [
+            "1586282391129-76a6dfc2024c",
+            "1677442136019-21780ecad995",
+            "1522202176988-66273c2fd55f",
+            "1542744094-24638eff58bb",
+            "1450101499163-c8848c66ca85",
+            "1551288049-bbbda536339a",
+            "1485871981521-5b1fd3805eee",
+            "1526467506671-ac846f90656a",
+            "1498050108023-c5249f4df085",
+            "1501504905252-473c47e087f8",
+            "1519389950473-47ba0277781c",
+            "1499750310107-5fef28a66643",
+            "1517245386807-bb43f82c33c4",
+            "1521737604893-d14cc237f11d",
+            "1531403009284-440f080d1e12",
+            "1553877522-43269d4ea984",
+            "1460925895917-afdab827c52f",
+            "1504384308090-c894fdcc538d",
         ]
-        const unsplashId = selectedTopic.unsplashId || fallbackUnsplashIds[Math.floor(Math.random() * fallbackUnsplashIds.length)]
-        const featuredImage = `https://images.unsplash.com/photo-${unsplashId}?auto=format&fit=crop&q=80&w=1200`
+
+        const toUnsplashUrl = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&q=80&w=1200`
+        const usedImagesNewestFirst = postsList.map(p => p.featured_image).filter(Boolean)
+        const unusedIds = imagePool.filter(id => !usedImagesNewestFirst.includes(toUnsplashUrl(id)))
+
+        let chosenId = selectedTopic.unsplashId
+        if (!isRepeatCycle && !usedImagesNewestFirst.includes(toUnsplashUrl(selectedTopic.unsplashId))) {
+            chosenId = selectedTopic.unsplashId
+        } else if (unusedIds.length > 0) {
+            chosenId = unusedIds[0]
+        } else {
+            // All pool images used: pick the one used longest ago
+            let oldestImgIdx = -1
+            for (const id of imagePool) {
+                const idx = usedImagesNewestFirst.indexOf(toUnsplashUrl(id))
+                if (idx > oldestImgIdx) {
+                    oldestImgIdx = idx
+                    chosenId = id
+                }
+            }
+        }
+        const featuredImage = toUnsplashUrl(chosenId)
 
         // 6. Save to database
         const { data, error: insertError } = await supabase.from('posts').insert({
-            title: selectedTopic.title,
+            title: finalTitle,
             slug: `${slug}-${Date.now().toString().slice(-4)}`,
-            content: content,
+            content: finalContent,
             excerpt: excerpt,
             category: selectedTopic.category,
             tags: selectedTopic.tags,
-            reading_time: Math.ceil(content.split(' ').length / 225),
-            meta_title: `${selectedTopic.title} | OnlyRemote Blog`,
+            reading_time: Math.ceil(finalContent.split(' ').length / 225),
+            meta_title: `${finalTitle} | OnlyRemote Blog`,
             meta_description: excerpt,
             featured_image: featuredImage,
             author: 'OnlyRemote',
