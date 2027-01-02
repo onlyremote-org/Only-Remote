@@ -1,6 +1,5 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getURL } from '@/lib/utils'
@@ -20,8 +19,9 @@ export async function login(_prevState: any, formData: FormData) {
         return { error: error.message }
     }
 
-    revalidatePath('/', 'layout')
-    redirect('/')
+    // Navbar is client-side now, so no revalidatePath('/', 'layout') needed
+    // (calling it wipes the entire CDN/ISR cache for /, /blog, and /jobs/[id]).
+    redirect('/jobs')
 }
 
 // ... existing login ...
@@ -81,7 +81,6 @@ export async function signup(_prevState: any, formData: FormData) {
         return { error: 'An unexpected error occurred. Please try again.', message: '' }
     }
 
-    revalidatePath('/', 'layout')
     // Redirect to verify-email page with email param so we know who to verify
     redirect(`/verify-email?email=${encodeURIComponent(email)}`)
 }
@@ -109,7 +108,6 @@ export async function verifyOtp(_prevState: any, formData: FormData) {
         return { error: 'Failed to verify code' }
     }
 
-    revalidatePath('/', 'layout')
     redirect('/onboarding')
 }
 
@@ -186,14 +184,12 @@ export async function updatePassword(_prevState: any, formData: FormData) {
         return { error: 'An unexpected error occurred' }
     }
 
-    revalidatePath('/', 'layout')
     redirect('/dashboard')
 }
 
 export async function signout() {
     const supabase = await createClient()
     await supabase.auth.signOut()
-    revalidatePath('/', 'layout')
     redirect('/login')
 }
 

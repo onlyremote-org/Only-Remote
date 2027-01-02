@@ -73,6 +73,7 @@ export default function Navbar() {
                             {hasUser && (
                                 <Link
                                     href="/jobs"
+                                    prefetch={false}
                                     className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
                                 >
                                     Find Jobs
@@ -87,6 +88,7 @@ export default function Navbar() {
                             <>
                                 <Link
                                     href="/dashboard"
+                                    prefetch={false}
                                     className="hidden md:block text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
                                 >
                                     Dashboard

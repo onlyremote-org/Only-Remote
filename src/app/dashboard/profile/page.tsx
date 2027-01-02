@@ -1,12 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/supabase/auth'
 import { redirect } from 'next/navigation'
 import ProfileForm from './profile-form'
 
 export default async function ProfilePage() {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    const [user, supabase] = await Promise.all([getCurrentUser(), createClient()])
 
     if (!user) {
         redirect('/login')

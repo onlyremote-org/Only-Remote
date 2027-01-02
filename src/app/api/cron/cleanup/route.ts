@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 // CRON JOB: Run this weekly to prune old data and optimize Postgres storage sizes.
@@ -84,6 +85,12 @@ export async function GET(req: Request) {
                     console.log(`[Cleanup] Deleted ${deletedBackups} backup files to maintain the maximum of ${MAX_BACKUPS} backups.`)
                 }
             }
+        }
+
+        if (deletedJobs > 0) {
+            revalidatePath('/jobs/[id]', 'page')
+            revalidatePath('/', 'page')
+            revalidatePath('/sitemap.xml')
         }
 
         if (errors.length > 0) {

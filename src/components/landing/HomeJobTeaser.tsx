@@ -1,7 +1,6 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Search, MapPin, Briefcase, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { Job } from '@/lib/jobs/types'
@@ -11,47 +10,27 @@ interface HomeJobTeaserProps {
     jobs: Job[]
 }
 
-export function HomeJobTeaser({ jobs }: HomeJobTeaserProps) {
-    const router = useRouter()
-    const searchParams = useSearchParams()
+export function HomeJobTeaser({ jobs: initialJobs }: HomeJobTeaserProps) {
+    const [query, setQuery] = useState('')
+    const [location, setLocation] = useState('')
+    const [jobType, setJobType] = useState('')
 
-    const [query, setQuery] = useState(searchParams.get('q') || '')
-    const [location, setLocation] = useState(searchParams.get('location') || '')
-    const [jobType, setJobType] = useState(searchParams.get('job_type') || '')
-
-    // Debounce search inputs to trigger page refresh
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            const params = new URLSearchParams(searchParams.toString())
-
-            // Only update if value changed
-            const currentQ = params.get('q') || ''
-            if (query !== currentQ) {
-                if (query) params.set('q', query)
-                else params.delete('q')
-            }
-
-            const currentLocation = params.get('location') || ''
-            if (location !== currentLocation) {
-                if (location) params.set('location', location)
-                else params.delete('location')
-            }
-
-            const currentType = params.get('job_type') || ''
-            if (jobType !== currentType) {
-                if (jobType) params.set('job_type', jobType)
-                else params.delete('job_type')
-            }
-
-            // Only push if params actually changed
-            if (params.toString() !== searchParams.toString()) {
-                // Navigate referencing the home page, so the server re-fetches
-                router.push(`/?${params.toString()}`, { scroll: false })
-            }
-        }, 500)
-
-        return () => clearTimeout(timer)
-    }, [query, location, jobType, router, searchParams])
+    // Filter across the 30 newest cached jobs client-side and display up to 3 matches (0ms Vercel server CPU)
+    const jobs = initialJobs.filter((job) => {
+        const qLower = query.trim().toLowerCase()
+        const locLower = location.trim().toLowerCase()
+        const matchQ = !qLower ||
+            job.title.toLowerCase().includes(qLower) ||
+            job.company.toLowerCase().includes(qLower) ||
+            job.tags.some(t => t.toLowerCase().includes(qLower))
+        const matchLoc = !locLower || job.location.toLowerCase().includes(locLower)
+        const matchType = !jobType || (
+            jobType === 'h1b'
+                ? job.tags.some(t => /h1b|visa|sponsor/i.test(t))
+                : job.tags.some(t => t.toLowerCase().includes(jobType.toLowerCase()))
+        )
+        return matchQ && matchLoc && matchType
+    }).slice(0, 3)
 
     return (
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-12 pb-12 sm:pt-16 sm:pb-16">

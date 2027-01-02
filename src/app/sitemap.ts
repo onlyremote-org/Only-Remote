@@ -1,18 +1,18 @@
 import { MetadataRoute } from 'next'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-export const revalidate = 3600
+export const revalidate = 86400 // Refresh sitemap once per day
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://onlyremote.org'
 
-  // Fetch all jobs for dynamic sitemap entries
+  // Cap sitemap to 500 newest jobs so AI crawlers don't hammer 5,000 uncached pages
   const supabase = createAdminClient()
   const { data: jobs } = await supabase
     .from('jobs')
     .select('id, created_at')
     .order('created_at', { ascending: false })
-    .limit(5000)
+    .limit(500)
 
   const jobUrls: MetadataRoute.Sitemap = (jobs || []).map((job) => ({
     url: `${baseUrl}/jobs/${job.id}`,

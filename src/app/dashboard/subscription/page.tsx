@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/supabase/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { CheckIcon } from 'lucide-react'
@@ -59,10 +60,7 @@ function classNames(...classes: string[]) {
 
 
 export default async function SubscriptionPage() {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    const [user, supabase] = await Promise.all([getCurrentUser(), createClient()])
 
     if (!user) {
         redirect('/login')

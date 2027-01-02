@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { getJob } from '@/lib/api/jobs'
 import { Metadata } from 'next'
 
-export const revalidate = 3600
+export const revalidate = 86400 // Cache individual job pages for 24h to slash crawler CPU
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params

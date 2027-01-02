@@ -44,19 +44,27 @@ export default async function JobsPage(props: { searchParams: Promise<{ [key: st
     }
 
     let userPreferences: string[] = []
-    // Only fetch preferences if user is logged in and hasn't explicitly searched for a term.
-    // We allow preferences to apply even if location/job_type filters are active, 
-    // effectively making "Internship" mean "Internships matching my preferences".
-    if (user && !q) {
+    let isOnboardingComplete = user.user_metadata?.onboarding_completed
+
+    // Fetch profile when needed for preferences OR if onboarding_completed metadata is missing
+    if (!q || isOnboardingComplete === undefined) {
         const { data: profile } = await supabase
             .from('profiles')
-            .select('job_preferences')
+            .select('job_preferences, onboarding_completed')
             .eq('id', user.id)
             .single()
 
-        if (profile?.job_preferences && profile.job_preferences.length > 0) {
+        if (isOnboardingComplete === undefined) {
+            isOnboardingComplete = profile?.onboarding_completed
+        }
+
+        if (!q && profile?.job_preferences && profile.job_preferences.length > 0) {
             userPreferences = profile.job_preferences
         }
+    }
+
+    if (!isOnboardingComplete) {
+        redirect('/onboarding')
     }
 
     const effectiveQ = q || (userPreferences.length > 0

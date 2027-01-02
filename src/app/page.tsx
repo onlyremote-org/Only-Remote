@@ -1,35 +1,47 @@
-import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
-import { searchJobsInDB } from '@/lib/jobs/db-search'
+import { createPublicClient } from '@/lib/supabase/public'
+import { HomeHeroActions } from '@/components/landing/HomeHeroActions'
 import { HomeJobTeaser } from '@/components/landing/HomeJobTeaser'
 import { BenefitsSection } from '@/components/landing/BenefitsSection'
 import { PricingTable } from '@/components/landing/PricingTable'
 import { TrustBar } from '@/components/landing/TrustBar'
 import { FAQSection } from '@/components/landing/FAQSection'
+import { makeSnippet, stripHtml } from '@/lib/jobs/text'
+import { Job } from '@/lib/jobs/types'
 import { Suspense } from 'react'
 
-export default async function Home(props: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
-  const searchParams = await props.searchParams
-  const q = typeof searchParams.q === 'string' ? searchParams.q : undefined
-  const location = typeof searchParams.location === 'string' ? searchParams.location : undefined
-  const jobType = typeof searchParams.job_type === 'string' ? searchParams.job_type : undefined
+export const revalidate = 3600 // Cache homepage on Vercel CDN for 1 hour (0ms Node CPU for bots/guests)
 
-  // Fast count query and user check
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const { count } = await supabase.from('jobs').select('*', { count: 'planned', head: true })
-  
-  // Round to nearest thousand for cleaner presentation
+export default async function Home() {
+  const supabase = createPublicClient()
+  const [{ count }, { data: rawJobs }] = await Promise.all([
+    supabase.from('jobs').select('*', { count: 'planned', head: true }),
+    supabase
+      .from('jobs')
+      .select('id, external_id, title, company_name, company_logo, location, salary_range, description, apply_url, tags, source, created_at')
+      .order('created_at', { ascending: false })
+      .limit(30),
+  ])
+
   const roundedJobCount = count ? Math.round(count / 1000) * 1000 : 11000
   const formattedCount = new Intl.NumberFormat('en-US').format(roundedJobCount)
 
-  const { jobs } = await searchJobsInDB({
-    limit: 3,
-    page: 1,
-    q,
-    location,
-    job_type: jobType,
-  })
+  const jobs: Job[] = (rawJobs || []).map((job: any) => ({
+    id: job.external_id || job.id,
+    title: stripHtml(job.title || ''),
+    company: stripHtml(job.company_name || 'Unknown Company'),
+    company_logo: job.company_logo || null,
+    location: stripHtml(job.location || 'Remote'),
+    category: [],
+    job_type: null,
+    salary: job.salary_range || null,
+    description_snippet: makeSnippet(job.description || '', 220),
+    description: '',
+    apply_url: job.apply_url || '#',
+    source_url: job.apply_url || '#',
+    tags: Array.isArray(job.tags) ? job.tags : [],
+    source: job.source || 'other',
+    published_at: job.created_at,
+  }))
 
   return (
     <div className="relative isolate min-h-screen overflow-hidden bg-background flex flex-col">
@@ -56,19 +68,7 @@ export default async function Home(props: { searchParams: Promise<{ [key: string
           <p className="mt-6 text-lg leading-8 text-muted-foreground max-w-2xl mx-auto text-center px-4">
             Only Remote curates the best work-from-anywhere opportunities in tech, design, marketing, and more. No commute, no boundaries.
           </p>
-          <div className="mt-10 flex flex-col sm:flex-row items-center gap-6">
-            <Link
-              href={user ? "/jobs" : "/signup"}
-              className="rounded-full bg-primary px-8 py-3.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary/90 hover:shadow-primary/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap text-center"
-            >
-              {user ? `Browse ${formattedCount}+ Open Roles` : `Sign Up To Browse ${formattedCount}+ Roles`}
-            </Link>
-            {!user && (
-              <Link href="/login" className="text-sm font-semibold leading-6 text-foreground hover:text-primary transition-colors whitespace-nowrap">
-                Sign In <span aria-hidden="true">→</span>
-              </Link>
-            )}
-          </div>
+          <HomeHeroActions formattedCount={formattedCount} />
           <p className="mt-6 text-sm font-medium text-muted-foreground">
             Trusted by <span className="text-foreground">1,000+</span> remote professionals
           </p>

@@ -125,17 +125,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+    // Strict allowlist: ONLY run Edge Middleware on auth-protected routes.
+    // Public pages (/, /jobs/[id], /blog, /about, /pricing, bots, scanners)
+    // bypass Middleware completely (0ms Edge CPU).
     matcher: [
-        /*
-         * Match all request paths except for:
-         * - api (API routes)
-         * - monitoring (Sentry tunnel route)
-         * - sitemap.xml, robots.txt, manifest.json (metadata files)
-         * - _next/static (static files)
-         * - _next/image (image optimization files)
-         * - favicon.ico (favicon file)
-         * - static asset extensions
-         */
-        '/((?!api|monitoring|sitemap\\.xml|robots\\.txt|manifest\\.json|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|xml|txt|woff|woff2|css|js)$).*)',
+        '/dashboard/:path*',
+        '/onboarding/:path*',
     ],
 }

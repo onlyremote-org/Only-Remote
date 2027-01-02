@@ -1,13 +1,11 @@
 import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/supabase/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { AutoApplyForm } from './auto-apply-form'
 
 export default async function AutoApplyPage() {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    const [user, supabase] = await Promise.all([getCurrentUser(), createClient()])
 
     if (!user) redirect('/login')
 

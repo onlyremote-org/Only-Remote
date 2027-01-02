@@ -1,13 +1,11 @@
 import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/supabase/auth'
 import { redirect } from 'next/navigation'
 import { JobCard } from '@/app/jobs/job-card'
 import { Job } from '@/lib/jobs/types'
 
 export default async function SavedJobsPage() {
-    const supabase = await createClient()
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    const [user, supabase] = await Promise.all([getCurrentUser(), createClient()])
 
     if (!user) {
         redirect('/login')
